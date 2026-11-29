@@ -178,7 +178,14 @@ async function main() {
         const used = me2.usage?.games ?? me2.gamesToday ?? null;
         if (used != null) gamesLeft = 96 - used;
       } catch {}
-      if (cupPending || gamesLeft < 12) {
+      const HARVEST_CAP = 24;          // Jason's cap: max 24 harvest games/day
+      let harvestedToday = 0;
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        harvestedToday = readFileSync(join(HERE, "decks.jsonl"), "utf8")
+          .split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((d) => d.at?.startsWith(today)).length;
+      } catch {}
+      if (cupPending || gamesLeft < 12 || harvestedToday >= HARVEST_CAP) {
         await sleep(10 * 60_000);
         continue;
       }
