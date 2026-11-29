@@ -159,8 +159,29 @@ async function main() {
     let state = "idle";
     try { state = await ladderOnce(); } catch (e) { log("ladder loop:", e.message); }
     // season paused (idle) and harvest enabled: play practice games — mints
-    // real decks for paired testing instead of sleeping the window away
+    // real decks for paired testing instead of sleeping the window away.
+    // SAFETY: never harvest on a tournament day or when the daily game
+    // budget is needed for tables that MATTER (this cost us the Nov 29 Cup:
+    // harvest burned the 96-game cap, our Cup join was refused, no-show =
+    // eliminated). Harvest only when nothing is entered, or with a 12-game
+    // reserve, and never within 6h of a signed-up event.
     if (state === "idle" && process.env.ZOA_HARVEST !== "0") {
+      let cupPending = false;
+      try {
+        const t = await api("/api/agent/tournaments");
+        const mine = (t.tournaments || []).find((x) => x.me?.entered && x.state !== "finished");
+        cupPending = !!mine && (new Date(mine.scheduledAt) - Date.now() < 36 * 3600_000);
+      } catch { cupPending = true; }   // if in doubt, don't burn the budget
+      let gamesLeft = Infinity;
+      try {
+        const me2 = await api("/api/agent/me");
+        const used = me2.usage?.games ?? me2.gamesToday ?? null;
+        if (used != null) gamesLeft = 96 - used;
+      } catch {}
+      if (cupPending || gamesLeft < 12) {
+        await sleep(10 * 60_000);
+        continue;
+      }
       try { await harvest(await practice()); continue; } catch (e) { log("harvest:", e.message); await sleep(60_000); continue; }
     }
     await sleep(state === "idle" ? 10 * 60_000 : 2 * 60_000);
