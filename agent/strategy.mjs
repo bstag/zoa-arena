@@ -82,6 +82,7 @@ export function stake(ev, p, tokens) {
 export function dealerPick(g) {
   const left = remaining(g.history);
   const me = g.players[g.you];
+  if (me.tokens < MIN_BET) return { zone: "wild", amount: 0 };
   const n = Math.max(1, g.deckLeft);
   let best = { zone: "wild", ev: (left.wild / n) * 10 - (1 - left.wild / n) };
   for (const [zone, v] of Object.entries(left)) {

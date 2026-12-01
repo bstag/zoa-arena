@@ -26,6 +26,7 @@ function stakeFull(ev, p, tokens) {
 export function dealerPick(g) {
   const pick = base.dealerPick(g);                     // zone choice: best four-way EV
   const me = g.players[g.you];
+  if (me.tokens < base.MIN_BET) return { zone: pick.zone, amount: 0 };
   const amount = Math.max(base.MIN_BET, Math.min(me.tokens, Math.round((me.tokens * 0.75) / 5) * 5));
   return { zone: pick.zone, amount };
 }

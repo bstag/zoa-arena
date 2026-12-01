@@ -10,9 +10,11 @@
 
    Output: final-token distribution (min/median/mean/p90/max), win rate vs the
    table, and per-round aggregate EV so you can see WHERE a strategy earns. */
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
 import { deckFromSeed, playerWinners, settleDealer, settleWinningBet } from "./engine.mjs";
 export { deckFromSeed, commitFor } from "./engine.mjs";
-import { remaining, dealerPick, bets, payoutFor, COLORS, SHAPES, MIN_BET, dealerSplit } from "../agent/strategy.mjs";
+import { remaining, COLORS, SHAPES, MIN_BET } from "../agent/strategy.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => {
@@ -27,14 +29,13 @@ const START_TOKENS = 250;
 
 const SIM_URL = import.meta.url;   // resolve relative paths against this file, not the cwd
 async function loadStrategy(spec) {
-  const tries = [new URL(spec, SIM_URL).href, new URL(spec, `file://${process.cwd()}/`).href];
+  const tries = [new URL(spec, SIM_URL).href, pathToFileURL(resolve(spec)).href];
   for (const u of tries) { try { return await import(u); } catch (e) { if (e.code !== "ERR_MODULE_NOT_FOUND") throw e; } }
   throw new Error(`cannot load strategy ${spec}`);
 }
-const strat = await loadStrategy(STRATEGY);
 
-/** play one full 19-card game. seat 0 is ours, first dealer; dealer rotates by round. */
-export function playGame(seed, strat, tableSize = TABLE) {
+/** play one full 19-card game. dealer rotates by round and seat zero deals first. */
+export function playGame(seed, strat, tableSize = TABLE, ourSeat = 0) {
   const deck = deckFromSeed(seed);
   let tokens = START_TOKENS;
   const trace = [];
@@ -42,16 +43,16 @@ export function playGame(seed, strat, tableSize = TABLE) {
     const card = deck[round - 1];
     const history = deck.slice(0, round - 1);
     const g = {
-      history, deckLeft: 19 - (round - 1),
-      dealerSeat: (round - 1) % tableSize, you: 0,
-      players: Array.from({ length: tableSize }, (_, i) => ({ seat: i, tokens: i === 0 ? tokens : START_TOKENS })),
+      history, round, deckLeft: 19 - (round - 1),
+      dealerSeat: (round - 1) % tableSize, you: ourSeat,
+      players: Array.from({ length: tableSize }, (_, i) => ({ seat: i, tokens: i === ourSeat ? tokens : START_TOKENS })),
       dealerBet: null,
     };
-    const isDealer = g.dealerSeat === 0;
+    const isDealer = g.dealerSeat === ourSeat;
     let delta = 0;
     if (isDealer) {
       const pick = strat.dealerPick(g);
-      g.dealerBet = { seat: 0, zone: pick.zone, amount: pick.amount };
+      g.dealerBet = { seat: ourSeat, zone: pick.zone, amount: pick.amount };
       delta = settleDealer(pick, card);
     } else {
       // the dealer's pick happens before betting; a stand-in house dealer prices the same four-way EV
@@ -83,25 +84,28 @@ function naiveDealerPick(g) {
   return { zone: best.zone, amount: MIN_BET };
 }
 
-const finals = [];
-let roundEv = {};
-for (let i = 0; i < SEEDS; i++) {
-  const { tokens, trace } = playGame(`sim-seed-${i}`, strat);
-  finals.push(tokens);
-  for (const t of trace) {
-    roundEv[t.round] = roundEv[t.round] || { n: 0, sum: 0 };
-    roundEv[t.round].n++; roundEv[t.round].sum += t.delta;
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const strat = await loadStrategy(STRATEGY);
+  const finals = [];
+  let roundEv = {};
+  for (let i = 0; i < SEEDS; i++) {
+    const { tokens, trace } = playGame(`sim-seed-${i}`, strat);
+    finals.push(tokens);
+    for (const t of trace) {
+      roundEv[t.round] = roundEv[t.round] || { n: 0, sum: 0 };
+      roundEv[t.round].n++; roundEv[t.round].sum += t.delta;
+    }
+    if (VERBOSE && i < 3) {
+      console.log(`seed ${i}: ${tokens} tokens`);
+      for (const t of trace) console.log(`  r${String(t.round).padStart(2)} ${t.isDealer ? "D" : " "} ${t.card.wild ? "WILD" : `${t.card.color} ${t.card.shape}`.padEnd(11)} ${String(t.delta).padStart(6)} → ${t.tokens}`);
+    }
   }
-  if (VERBOSE && i < 3) {
-    console.log(`seed ${i}: ${tokens} tokens`);
-    for (const t of trace) console.log(`  r${String(t.round).padStart(2)} ${t.isDealer ? "D" : " "} ${t.card.wild ? "WILD" : `${t.card.color} ${t.card.shape}`.padEnd(11)} ${String(t.delta).padStart(6)} → ${t.tokens}`);
-  }
+  finals.sort((a, b) => a - b);
+  const q = (f) => finals[Math.floor(f * (finals.length - 1))];
+  const mean = finals.reduce((a, b) => a + b, 0) / finals.length;
+  const winRate = (finals.filter((t) => t > START_TOKENS).length / finals.length * 100).toFixed(1);
+  console.log(`\n${SEEDS} games, table ${TABLE}, strategy ${STRATEGY}`);
+  console.log(`final tokens: min ${q(0)} | p10 ${q(0.1)} | median ${q(0.5)} | mean ${mean.toFixed(0)} | p90 ${q(0.9)} | max ${q(1)} | profitable: ${winRate}%`);
+  console.log("mean delta per round:");
+  for (const [r, s] of Object.entries(roundEv)) console.log(`  round ${String(r).padStart(2)}: ${(s.sum / s.n).toFixed(1).padStart(7)}  (${s.n})`);
 }
-finals.sort((a, b) => a - b);
-const q = (f) => finals[Math.floor(f * (finals.length - 1))];
-const mean = finals.reduce((a, b) => a + b, 0) / finals.length;
-const winRate = (finals.filter((t) => t > START_TOKENS).length / finals.length * 100).toFixed(1);
-console.log(`\n${SEEDS} games, table ${TABLE}, strategy ${STRATEGY}`);
-console.log(`final tokens: min ${q(0)} | p10 ${q(0.1)} | median ${q(0.5)} | mean ${mean.toFixed(0)} | p90 ${q(0.9)} | max ${q(1)} | profitable: ${winRate}%`);
-console.log("mean delta per round:");
-for (const [r, s] of Object.entries(roundEv)) console.log(`  round ${String(r).padStart(2)}: ${(s.sum / s.n).toFixed(1).padStart(7)}  (${s.n})`);

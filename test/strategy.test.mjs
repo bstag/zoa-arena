@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { COLORS, SHAPES, bets, endgameDutch } from "../variants/conviction.mjs";
+import { COLORS, SHAPES, bets, dealerPick, endgameDutch } from "../variants/conviction.mjs";
 import { playerWinners, settleWinningBet } from "../sim/engine.mjs";
 import { replayStrategy } from "../analysis/replay-round.mjs";
 
@@ -33,6 +33,10 @@ test("one line covers two wilds, with the correct rider-adjusted stake", () => {
   assert.deepEqual(bets(position(1, 2, 150, { zone: "wild" })), [
     { zone: "x:blue:lion", amount: 75 }, { zone: "wild", amount: 75 },
   ]);
+});
+
+test("a dealer below the table minimum cannot play on credit", () => {
+  for (const chips of [0, 1, 4]) assert.equal(dealerPick(position(7, 1, chips)).amount, 0);
 });
 
 test("replay and audit settle recorded actions at a nonzero seat", () => {

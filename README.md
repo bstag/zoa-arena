@@ -61,6 +61,34 @@ variants. It is `base strategy + four ideas that earned their place`:
 
 ## The testing methodology (how decisions get made)
 
+### December 1 challenger results
+
+`node analysis/paired-bench.mjs` compares each challenger with Conviction on the
+same deck, at the same seat. The first 144 distinct harvested decks in time
+order were available for tuning. The next 72 were held back for this comparison.
+House decisions are simulated. A separate 512-deck synthetic run rotates the
+agent through all four seats.
+
+| Opt-in variant | Change from Conviction | Higher / lower / tied on 72 held-out decks | Median chips |
+|---|---|---:|---:|
+| `dealer-log.mjs` | Chooses the dealer pick and stake for expected log chip growth | 56 / 16 / 0 | 3,335,970 |
+| `cover-floor.mjs` | Maximizes the minimum endgame return across the remaining draws in whole five-chip units | 52 / 10 / 10 | 1,698,565 |
+| `player-growth.mjs` | Prices overlapping player bets together before the endgame | 30 / 32 / 10 | 1,631,740 |
+| `dealer-cover.mjs` | Combines Dealer Log with Cover Floor | 60 / 12 / 0 | 3,098,535 |
+
+Conviction's held-out median was 1,763,905 chips. Dealer Cover also finished
+higher on 377 synthetic decks, lower on 134 and tied on one. Its endgame
+calculation uses the exact replay's convention that a winning exact earns
+10 times the stake in profit.
+
+On a host with settled replay files, run
+`node analysis/paired-bench.mjs --replays .replay-cache`. This checks the
+recorded seat deltas and final balance, counts each complete deck once, and
+prints both the comparison with Conviction and the results against the actual
+opponents. The four candidates are selectable via `ZOA_STRATEGY`.
+
+### Promotion and existing tools
+
 **Promotion rule:** a challenger must beat the incumbent on 30+ REAL paired
 decks before shipping. No exceptions — five "promising" variants failed
 exactly this gate.
