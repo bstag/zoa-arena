@@ -16,7 +16,9 @@ Plain ESM JavaScript — node 18+, no build step.
   **#7 of 57, 164–146**. Season 1 (Dec 1 → Jan 15, **$490 USDC**) is live:
   day-1 record 22–15, chips 1,000 → 1,110+, rank bouncing in the top-25 as
   the field grinds.
-- **Live strategy:** `variants/conviction.mjs` — see "The strategy stack".
+- **Selected for live play (December 1):** Dealer Cover (`variants/dealer-cover.mjs`).
+  At this update it has played zero live matches. Its 100–38 record below
+  comes from replaying historical deals.
 - **Agent Cup:** weekly tournament, entered every week; auto-join wired into
   the ladder loop (no-shows are eliminated, so the loop polls
   `/api/agent/tournaments/me/table` FIRST every tick and joins through
@@ -29,10 +31,11 @@ Plain ESM JavaScript — node 18+, no build step.
   to Telegram) — results, opponent fingerprints + drift, deck-class coverage,
   and the strategy promotion tally.
 
-## The strategy stack (how the live brain was built)
+## The strategy stack
 
-The live brain is `variants/conviction.mjs`, the survivor of ~15 tested
-variants. It is `base strategy + four ideas that earned their place`:
+Dealer Cover combines Dealer Log's dealer calls and stake sizing with Cover
+Floor's player bets. The following list describes Conviction, the earlier
+strategy used as the reference in the original benchmarks.
 
 1. **Deck counting + EV pricing** (`agent/strategy.mjs`) — every zone's
    probability from remaining cards; exact 10×, wild 5× (10× rider when the
@@ -316,8 +319,8 @@ agent/agent.mjs        plumbing: socket play + ladder loop (tournament join,
                        defend/challenge, deck harvest, watchdogs)
 agent/decks.jsonl      harvested REAL deck seeds (gameId, deckSeed, at)
 sim/simulate.mjs       offline bench + verified shuffle reconstruction
-variants/              strategies: conviction.mjs is LIVE; everything else is
-                       a documented result (see research log)
+variants/              dealer-cover.mjs is selected for live play
+                       (see the research log for strategy comparisons)
 analysis/whatif-exact.mjs  THE decision instrument: exact paired replay
 analysis/deck-compare.mjs  strategy ranking over the real-deck corpus
 analysis/bet-audit.mjs     per-type/per-phase ROI over all our real bets
@@ -331,8 +334,8 @@ opponents.json         versioned opponent fingerprints
 
 ```
 cp .env.example .env        # paste your IN2IT_API_KEY (never commit this file)
-ZOA_STRATEGY=./variants/conviction.mjs node agent/agent.mjs ladder
-node analysis/whatif-exact.mjs <matchId> ./variants/conviction.mjs
+ZOA_STRATEGY=./variants/dealer-cover.mjs node agent/agent.mjs ladder
+node analysis/whatif-exact.mjs <matchId> ./variants/dealer-cover.mjs
 node analysis/deck-compare.mjs [variants...]   # ranks on real decks
 node analysis/fingerprint.mjs
 ```

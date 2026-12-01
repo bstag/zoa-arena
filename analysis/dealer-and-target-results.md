@@ -24,11 +24,14 @@ color/shape coverage effect on the four-by-four board. [Zoa API and payouts](htt
 ## Results against recorded opponents
 
 Six of 144 available match files failed replay verification. All 25 Season 1
-matches are included in the 138-match column.
+matches are included in the 138-match column. Every record in this table
+comes from offline replays. Dealer Cover was selected for live play and had
+played zero live matches as of this December 1 update.
 
 | Strategy | All 138 | Season 1 (25) | Decision changed |
 | --- | ---: | ---: | --- |
-| Conviction (live configuration) | 84–54 | 17–8 | Reference |
+| Dealer Cover | 100–38 | 20–5 | Selected for live play |
+| Conviction | 84–54 | 17–8 | Earlier benchmark reference |
 | Joint Kelly | 103–35 | 20–5 | Research reference |
 | Bridge Dealer | 104–34 | 22–3 | Search previously drawn dealer calls |
 | Integer Dealer | 105–33 | 21–4 | Refine the Bridge Dealer stake to the chip |
