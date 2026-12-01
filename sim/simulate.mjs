@@ -10,7 +10,8 @@
 
    Output: final-token distribution (min/median/mean/p90/max), win rate vs the
    table, and per-round aggregate EV so you can see WHERE a strategy earns. */
-import { createHash } from "node:crypto";
+import { deckFromSeed, playerWinners, settleDealer, settleWinningBet } from "./engine.mjs";
+export { deckFromSeed, commitFor } from "./engine.mjs";
 import { remaining, dealerPick, bets, payoutFor, COLORS, SHAPES, MIN_BET, dealerSplit } from "../agent/strategy.mjs";
 
 const args = process.argv.slice(2);
@@ -31,45 +32,6 @@ async function loadStrategy(spec) {
   throw new Error(`cannot load strategy ${spec}`);
 }
 const strat = await loadStrategy(STRATEGY);
-
-/** the site's documented shuffle: color-major deck + 3 wilds, Fisher–Yates keyed by sha256(seed:i) */
-export function deckFromSeed(seed) {
-  const d = [];
-  for (const c of COLORS) for (const s of SHAPES) d.push({ color: c, shape: s, wild: false });
-  d.push({ wild: true }, { wild: true }, { wild: true });
-  for (let i = d.length - 1; i > 0; i--) {
-    const j = createHash("sha256").update(`${seed}:${i}`).digest().readUIntBE(0, 6) % (i + 1);
-    [d[i], d[j]] = [d[j], d[i]];
-  }
-  return d;
-}
-export const commitFor = (gameId, seed) => createHash("sha256").update(`${gameId}:${seed}`).digest("hex");
-
-/** net chip delta of one player bet against a known card */
-function settleBet(bet, card, dealerCalledWild) {
-  if (card.wild) {
-    if (bet.zone === "wild") return bet.amount * (dealerCalledWild ? 10 : 5);
-    return -bet.amount;                       // wild defeats every other prediction
-  }
-  if (bet.zone === "wild") return -bet.amount;
-  if (bet.zone.startsWith("x:")) {
-    const [, c, s] = bet.zone.split(":");
-    return card.color === c && card.shape === s ? bet.amount * 10 : -bet.amount;
-  }
-  if (bet.zone.startsWith("c:")) return card.color === bet.zone.slice(2) ? bet.amount * 2 : -bet.amount;
-  if (bet.zone.startsWith("s:")) return card.shape === bet.zone.slice(2) ? bet.amount * 2 : -bet.amount;
-  return -bet.amount;                          // wd/ad are priced separately below
-}
-
-/** net chip delta of the dealer's mandatory pick against a known card */
-function settleDealer(bet, card) {
-  if (bet.zone === "wild") return card.wild ? bet.amount * 10 : -bet.amount;
-  if (card.wild) return bet.amount * 5;        // any wild pays the dealer 5x automatically
-  const [, c, s] = bet.zone.split(":");
-  if (card.color === c && card.shape === s) return bet.amount * 10;
-  if (card.color === c || card.shape === s) return bet.amount * 2;
-  return -bet.amount;
-}
 
 /** play one full 19-card game. seat 0 is ours, first dealer; dealer rotates by round. */
 export function playGame(seed, strat, tableSize = TABLE) {
@@ -95,13 +57,8 @@ export function playGame(seed, strat, tableSize = TABLE) {
       // the dealer's pick happens before betting; a stand-in house dealer prices the same four-way EV
       const house = naiveDealerPick(g);
       g.dealerBet = { seat: g.dealerSeat, zone: house.zone, amount: house.amount };
-      const dz = g.dealerBet.zone;
-      const dealerHit = dz === "wild" ? card.wild : card.wild ? true : card.color === dz.split(":")[1] || card.shape === dz.split(":")[2];
-      for (const b of strat.bets(g)) {
-        if (b.zone === "wd") delta += dealerHit ? b.amount : -b.amount;
-        else if (b.zone === "ad") delta += !dealerHit && !card.wild ? b.amount : -b.amount;
-        else delta += settleBet(b, card, dz === "wild");
-      }
+      const winners = playerWinners(card, g.dealerBet);
+      for (const b of strat.bets(g)) delta += settleWinningBet(b, winners, g.dealerBet);
     }
     tokens += delta;
     trace.push({ round, isDealer, card, delta, tokens, dealerBet: g.dealerBet, deckLeft: g.deckLeft, history });

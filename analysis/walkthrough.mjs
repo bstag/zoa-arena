@@ -3,7 +3,7 @@
    Plus one structural check: the endgame arbitrage.
 
    node analysis/walkthrough.mjs [--seeds 3] [--strategy ./variants/pokka-style.mjs] */
-import { deckFromSeed, commitFor } from "../sim/engine.mjs";
+import { deckFromSeed, commitFor, playerWinners, settleDealer, settleWinningBet } from "../sim/engine.mjs";
 import { remaining, edges, payoutFor, dealerPick, bets, MIN_BET, COLORS, SHAPES } from "../agent/strategy.mjs";
 
 const args = process.argv.slice(2);
@@ -11,23 +11,6 @@ const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i
 const N = Number(opt("seeds", 3));
 const stratPath = opt("strategy", null);
 const strat = stratPath ? await import(new URL(stratPath, `file://${process.cwd()}/`).href) : { dealerPick, bets };
-
-function settleBet(bet, card, rider) {
-  if (card.wild) return bet.zone === "wild" ? bet.amount * (rider ? 10 : 5) : -bet.amount;
-  if (bet.zone === "wild") return -bet.amount;
-  if (bet.zone.startsWith("x:")) { const [, c, s] = bet.zone.split(":"); return card.color === c && card.shape === s ? bet.amount * 10 : -bet.amount; }
-  if (bet.zone.startsWith("c:")) return card.color === bet.zone.slice(2) ? bet.amount * 2 : -bet.amount;
-  if (bet.zone.startsWith("s:")) return card.shape === bet.zone.slice(2) ? bet.amount * 2 : -bet.amount;
-  return -bet.amount;
-}
-function settleDealer(bet, card) {
-  if (bet.zone === "wild") return card.wild ? bet.amount * 10 : -bet.amount;
-  if (card.wild) return bet.amount * 5;
-  const [, c, s] = bet.zone.split(":");
-  if (card.color === c && card.shape === s) return bet.amount * 10;
-  if (card.color === c || card.shape === s) return bet.amount * 2;
-  return -bet.amount;
-}
 
 /* THE ENDGAME ARBITRAGE: when the remaining deck is fully known (deckLeft <= 3
    and we know exactly which cards), mutually exclusive outcomes can be hedged
@@ -79,25 +62,16 @@ for (let s = 0; s < N; s++) {
       // house dealer pick: price the same four-way EV for the narration
       const house = dealerPick({ ...g, you: 0 });
       g.dealerBet = { seat: 1, zone: house.zone, amount: MIN_BET };
-      const dz = g.dealerBet.zone;
-      const dealerHit = dz === "wild" ? card.wild : card.wild ? true : card.color === dz.split(":")[1] || card.shape === dz.split(":")[2];
+      const winners = playerWinners(card, g.dealerBet);
       const myBets = strat.bets(g);
       // hedge check before betting: the CURRENT round's remaining set is known
       const hedge = endgameArb(g);
       if (hedge) {
         action = `ARB ${hedge.map((h) => `${h.zone}x${h.amount}`).join("+")}`;
-        delta = hedge.reduce((t, h) => {
-          if (h.zone === "wild") return t + (card.wild ? h.amount * (dz === "wild" ? 10 : 5) : -h.amount);
-          const [, c, sn] = h.zone.split(":");
-          return t + (card.color === c && card.shape === sn ? h.amount * 10 : -h.amount);
-        }, 0);
+        delta = hedge.reduce((sum, bet) => sum + settleWinningBet(bet, winners, g.dealerBet), 0);
         arbGames++;
       } else {
-        for (const b of myBets) {
-          if (b.zone === "wd") delta += dealerHit ? b.amount : -b.amount;
-          else if (b.zone === "ad") delta += !dealerHit && !card.wild ? b.amount : -b.amount;
-          else delta += settleBet(b, card, dz === "wild");
-        }
+        for (const b of myBets) delta += settleWinningBet(b, winners, g.dealerBet);
         action = myBets.length ? myBets.map((b) => `${b.zone}x${b.amount}`).join(" + ") : "sit out";
       }
     }

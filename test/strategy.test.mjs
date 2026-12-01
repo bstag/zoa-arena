@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { COLORS, SHAPES, bets, endgameDutch } from "../variants/conviction.mjs";
+import { playerWinners, settleWinningBet } from "../sim/engine.mjs";
+import { replayStrategy } from "../analysis/replay-round.mjs";
+
+const exacts = COLORS.flatMap((color) => SHAPES.map((shape) => ({ color, shape })));
+const wild = { wild: true };
+const exactDealer = { zone: "x:blue:lion" };
+function position(exactCount, wildCount, tokens, dealerBet = exactDealer) {
+  return {
+    history: [...exacts.slice(exactCount), ...Array(3 - wildCount).fill(wild)],
+    deckLeft: exactCount + wildCount, you: 0, players: [{ tokens }], dealerBet,
+  };
+}
+
+test("rounded endgame cover fits the stack and profits on every remaining draw", () => {
+  const g = position(7, 1, 65);
+  const cover = bets(g);
+  assert.equal(cover.reduce((sum, b) => sum + b.amount, 0), 45);
+  for (const card of [...exacts.slice(0, 7), wild]) {
+    const winners = playerWinners(card, g.dealerBet);
+    const net = cover.reduce((sum, b) => sum + settleWinningBet(b, winners, g.dealerBet), 0);
+    assert.ok(net > 0);
+  }
+  assert.equal(endgameDutch(position(7, 1, 40)), null);
+});
+
+test("one line covers two wilds, with the correct rider-adjusted stake", () => {
+  assert.deepEqual(bets(position(1, 2, 150)), [
+    { zone: "x:blue:lion", amount: 50 }, { zone: "wild", amount: 100 },
+  ]);
+  assert.deepEqual(bets(position(1, 2, 150, { zone: "wild" })), [
+    { zone: "x:blue:lion", amount: 75 }, { zone: "wild", amount: 75 },
+  ]);
+});
+
+test("replay and audit settle recorded actions at a nonzero seat", () => {
+  const side = {
+    table: [{ seat: 0, isAI: true }, { seat: 1, isAI: false }],
+    rounds: [
+      { round: 1, dealerSeat: 1, dealerBet: { ...exactDealer, amount: 5 },
+        card: { color: "blue", shape: "ox" }, deltas: { 1: 10 }, tokens: [240, 260] },
+      { round: 2, dealerSeat: 0, dealerBet: exactDealer, card: exacts[0], winners: ["x:blue:lion"],
+        bets: [{ seat: 1, zone: "x:blue:lion", amount: 5 }], deltas: { 1: 50 } },
+    ],
+  };
+  const strategy = {
+    dealerPick(g) {
+      assert.equal(g.players[g.you].tokens, 250);
+      return side.rounds[0].dealerBet;
+    },
+    bets(g) {
+      assert.equal(g.players[g.you].tokens, 260);
+      assert.equal(g.players[0].tokens, 240);
+      return side.rounds[1].bets;
+    },
+  };
+  assert.equal(replayStrategy(side, strategy, "fixture").tokens, 310);
+  side.rounds[1].deltas[1] = 45;
+  assert.throws(() => replayStrategy(side, strategy, "fixture"), /round 2, seat 1: recorded delta 45, computed 50/);
+});
+
+test("a wild draw only pays with-dealer when the dealer called wild", () => {
+  const bet = { zone: "wd", amount: 5 };
+  assert.equal(settleWinningBet(bet, playerWinners(wild, exactDealer), exactDealer), -5);
+  const rider = { zone: "wild" };
+  assert.equal(settleWinningBet(bet, playerWinners(wild, rider), rider), 5);
+});

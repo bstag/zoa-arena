@@ -34,35 +34,21 @@ export function endgameDutch(g) {
   const left = base.remaining(g.history);
   const n = g.deckLeft;
   if (n < 2 || n > 10) return null;
-  const cards = [];
-  for (const [zone, v] of Object.entries(left)) {
-    if (v <= 0) continue;
-    const b = zone === "wild" ? 5 : 10;
-    cards.push({ zone, b });
-  }
-  if (cards.length !== n) return null;                 // sanity
-  const cost = cards.reduce((t, c) => t + 1 / c.b, 0);
-  if (cost >= 1) return null;                          // can't cover the whole deck
+  const zones = Object.entries(left).filter(([, count]) => count > 0);
+  if (zones.reduce((sum, [, count]) => sum + count, 0) !== n) return null;
+
+  // A single wild bet covers every remaining wild. At 5x it needs twice
+  // the stake of a 10x exact. The dealer's wild call makes both stakes equal.
+  const lines = zones.map(([zone]) => ({ zone, units: 10 / payoutFor(zone, g) }));
+  const totalUnits = lines.reduce((sum, line) => sum + line.units, 0);
+  if (totalUnits >= 10) return null;
+
+  // Buy whole sets in minimum-bet increments. Every outcome pays at least
+  // 10 * unitStake against totalUnits * unitStake risked. Keep the change.
   const tokens = g.players[g.you].tokens;
-  // stake ∝ 1/multiplier, rounded to 5s, but the TOTAL must stay ≤ tokens
-  // (server rejects bets exceeding your stack: bad-amount). Every card must
-  // be covered or the guarantee is void — if any line can't be funded at
-  // MIN_BET, abort the dutch entirely and fall back to Kelly.
-  const raw = cards.map((c) => (tokens * (1 / c.b)) / cost);
-  let budget = tokens;
-  const out = [];
-  for (let i = 0; i < cards.length; i++) {
-    let amount = Math.min(Math.floor(raw[i] / 5) * 5, budget);
-    if (amount < base.MIN_BET) return null;
-    budget -= amount;
-    out.push({ zone: cards[i].zone, amount });
-  }
-  // any leftover chips go on the cheapest-coverage line (the wild, 1/5) — still covered
-  if (budget >= base.MIN_BET && out.length) {
-    const wild = out.find((o) => o.zone === "wild");
-    if (wild) wild.amount = Math.min(wild.amount + budget, tokens);
-  }
-  return out.length ? out : null;
+  const unitStake = Math.floor(tokens / (totalUnits * MIN_BET)) * MIN_BET;
+  if (unitStake < MIN_BET) return null;
+  return lines.map(({ zone, units }) => ({ zone, amount: units * unitStake }));
 }
 
 export function bets(g) {

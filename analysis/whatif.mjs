@@ -7,7 +7,9 @@
    are substituted. This is a paired comparison on real ladder decks — the
    strongest tuning signal we can get short of playing live. Exit code 0. */
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { deckFromSeed, playerWinners, settleDealer, settleWinningBet } from "../sim/engine.mjs";
+import { humanSeat, replayPlayers } from "./replay-round.mjs";
+export { deckFromSeed } from "../sim/engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -22,7 +24,6 @@ for (const p of [join(HERE, "..", ".env")]) {
 }
 const KEY = process.env.IN2IT_API_KEY;
 const BASE = process.env.ZOA_URL || "https://play.zoagames.com";
-const COLORS = ["blue", "green", "yellow", "red"], SHAPES = ["lion", "man", "ox", "eagle"];
 
 export async function fetchReplay(matchId) {
   const r = await fetch(`${BASE}/api/agent/ladder/matches/${matchId}/replay`, { headers: { authorization: `Bearer ${KEY}` } });
@@ -31,43 +32,11 @@ export async function fetchReplay(matchId) {
   return j;
 }
 
-export function deckFromSeed(seed) {
-  const d = [];
-  for (const c of COLORS) for (const s of SHAPES) d.push({ color: c, shape: s, wild: false });
-  d.push({ wild: true }, { wild: true }, { wild: true });
-  for (let i = d.length - 1; i > 0; i--) {
-    const jj = createHash("sha256").update(`${seed}:${i}`).digest().readUIntBE(0, 6) % (i + 1);
-    [d[i], d[jj]] = [d[jj], d[i]];
-  }
-  return d;
-}
-
-function settleBet(bet, card, dealerCalledWild) {
-  if (card.wild) return bet.zone === "wild" ? bet.amount * (dealerCalledWild ? 10 : 5) : -bet.amount;
-  if (bet.zone === "wild") return -bet.amount;
-  if (bet.zone.startsWith("x:")) {
-    const [, c, s] = bet.zone.split(":");
-    return card.color === c && card.shape === s ? bet.amount * 10 : -bet.amount;
-  }
-  if (bet.zone.startsWith("c:")) return card.color === bet.zone.slice(2) ? bet.amount * 2 : -bet.amount;
-  if (bet.zone.startsWith("s:")) return card.shape === bet.zone.slice(2) ? bet.amount * 2 : -bet.amount;
-  return -bet.amount;
-}
-
-function settleDealer(bet, card) {
-  if (bet.zone === "wild") return card.wild ? bet.amount * 10 : -bet.amount;
-  if (card.wild) return bet.amount * 5;
-  const [, c, s] = bet.zone.split(":");
-  if (card.color === c && card.shape === s) return bet.amount * 10;
-  if (card.color === c || card.shape === s) return bet.amount * 2;
-  return -bet.amount;
-}
-
 /** run `strat` over the match's deck, substituting only our decisions */
 export function whatif(replay, strat, side) {
   const meta = replay.match;
   const P = side === "defender" ? replay.defender : replay.challenger;
-  const seat = P.humanSeat ?? 0;
+  const seat = humanSeat(P);
   const deck = deckFromSeed(meta.seed);
   let tokens = 250;
   const rounds = [];
@@ -76,7 +45,7 @@ export function whatif(replay, strat, side) {
     const card = deck[idx];
     const history = deck.slice(0, idx);
     const isDealer = rd.dealerSeat === seat;
-    const g = { history, deckLeft: 19 - idx, dealerSeat: rd.dealerSeat, you: seat, players: [{ seat, tokens }], dealerBet: null };
+    const g = { history, deckLeft: 19 - idx, dealerSeat: rd.dealerSeat, you: seat, round: rd.round, players: replayPlayers(P, seat, tokens, P.rounds[idx - 1]), dealerBet: null };
     let delta = 0;
     if (isDealer) {
       const pick = strat.dealerPick(g);
@@ -85,12 +54,8 @@ export function whatif(replay, strat, side) {
     } else {
       const dz = rd.dealerBet?.zone ?? "x:none:none";
       g.dealerBet = rd.dealerBet ?? { zone: dz, amount: 5 };
-      const dealerHit = dz === "wild" ? card.wild : card.wild ? true : card.color === dz.split(":")[1] || card.shape === dz.split(":")[2];
-      for (const b of strat.bets(g)) {
-        if (b.zone === "wd") delta += dealerHit ? b.amount : -b.amount;
-        else if (b.zone === "ad") delta += !dealerHit && !card.wild ? b.amount : -b.amount;
-        else delta += settleBet(b, card, dz === "wild");
-      }
+      const winners = rd.winners ?? playerWinners(card, g.dealerBet);
+      for (const b of strat.bets(g)) delta += settleWinningBet(b, winners, g.dealerBet);
     }
     tokens += delta;
     rounds.push({ round: rd.round, delta, tokens });

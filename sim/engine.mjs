@@ -1,5 +1,6 @@
 /* Shared game primitives: the documented provably-fair shuffle and payout
    settlement, used by the simulator, the walkthrough, and any analysis tool. */
+import { payoutFor } from "../agent/strategy.mjs";
 import { createHash } from "node:crypto";
 
 export const COLORS = ["blue", "green", "yellow", "red"];
@@ -34,12 +35,22 @@ export function settleBet(bet, card, dealerCalledWild) {
   return -bet.amount;
 }
 
-/** net chip delta of the dealer's mandatory pick against a known card */
-export function settleDealer(bet, card) {
-  if (bet.zone === "wild") return card.wild ? bet.amount * 10 : -bet.amount;
-  if (card.wild) return bet.amount * 5;
-  const [, c, s] = bet.zone.split(":");
-  if (card.color === c && card.shape === s) return bet.amount * 10;
-  if (card.color === c || card.shape === s) return bet.amount * 2;
-  return -bet.amount;
+/** Net chip delta of the dealer's mandatory pick. */
+export function settleDealer({ zone, amount }, card) {
+  if (card.wild) return amount * (zone === "wild" ? 10 : 5);
+  if (zone === `x:${card.color}:${card.shape}`) return amount * 10;
+  const [, color, shape] = zone.split(":");
+  if ((zone.startsWith("x:") && (color === card.color || shape === card.shape)) ||
+      zone === `c:${card.color}` || zone === `s:${card.shape}`) return amount * 2;
+  return -amount;
+}
+
+export function playerWinners(card, dealerBet) {
+  if (card.wild) return dealerBet?.zone === "wild" ? ["wild", "wd"] : ["wild"];
+  const hit = dealerBet && settleDealer({ zone: dealerBet.zone, amount: 1 }, card) > 0;
+  return [`x:${card.color}:${card.shape}`, `c:${card.color}`, `s:${card.shape}`, hit ? "wd" : "ad"];
+}
+
+export function settleWinningBet(bet, winners, dealerBet) {
+  return winners.includes(bet.zone) ? bet.amount * payoutFor(bet.zone, { dealerBet }) : -bet.amount;
 }

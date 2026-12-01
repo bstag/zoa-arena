@@ -5,6 +5,7 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
+    "test": "node --test test/runner.test.mjs test/strategy.test.mjs",
     "start": "node agent/agent.mjs",
     "practice": "node agent/agent.mjs practice",
     "ladder": "node agent/agent.mjs ladder",

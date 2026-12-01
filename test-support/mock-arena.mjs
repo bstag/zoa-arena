@@ -1,0 +1,63 @@
+// Installed as socket.io-client only in the runner test's temporary directory.
+import { EventEmitter } from "node:events";
+import { writeSync } from "node:fs";
+
+const scenario = JSON.parse(process.env.ZOA_TEST_SCENARIO);
+const joins = [];
+const requests = [];
+const watchdogs = new Set();
+let disconnects = 0;
+let polls = 0;
+const setTimer = globalThis.setTimeout;
+const clearTimer = globalThis.clearTimeout;
+globalThis.clearTimeout = (timer) => {
+  watchdogs.delete(timer);
+  clearTimer(timer);
+};
+globalThis.setTimeout = (callback, delay) => {
+  if (delay === 45 * 60_000) {
+    const timer = setTimer(callback, delay);
+    watchdogs.add(timer);
+    return timer;
+  }
+  if (delay >= 30_000 && ++polls >= (scenario.polls ?? 1)) {
+    writeSync(1, "RESULT " + JSON.stringify({ joins, requests, disconnects, watchdogs: watchdogs.size }) + "\n");
+    process.exit(0);
+  }
+  return setTimer(callback, 0);
+};
+
+globalThis.fetch = async (url) => {
+  const path = new URL(url).pathname.replace("/api/agent/", "");
+  requests.push(path);
+  const live = scenario.table === "ladder";
+  const responses = {
+    me: { name: "fixture", ...scenario.usage },
+    "tournaments/me/table": { table: scenario.table === "cup" ? { ready: true, joinCode: "abc", label: "Cup" } : null },
+    tournaments: { tournaments: scenario.events ?? [] },
+    "ladder/season": { season: { state: live ? "live" : "paused" }, me: { onLadder: true, busy: true } },
+    "ladder/matches": { toPlay: [42] },
+  };
+  if (!(path in responses)) throw new Error("Unexpected request " + path);
+  const failed = path === scenario.fail && (path !== "me" || requests.length > 1);
+  return { ok: !failed, status: failed ? 503 : 200, json: async () => responses[path] };
+};
+
+export default function io() {
+  const socket = new EventEmitter();
+  socket.disconnect = () => { disconnects++; };
+  for (const event of ["lobby:joinCode", "lobby:ladderMatch", "lobby:quickPlay"]) {
+    socket.on(event, () => {
+      joins.push(event);
+      if (joins.length === 1 && scenario.first === "connect_error") {
+        socket.emit("connect_error", new Error("fixture connection dropped"));
+      } else if (scenario.first === "already-dealt" || event === "lobby:quickPlay") {
+        socket.emit("game:error", { code: event === "lobby:quickPlay" ? "maintenance" : "already-dealt" });
+      } else {
+        socket.emit("game:state", { phase: "gameover", id: "fixture", you: 0, players: [{ seat: 0, tokens: 250 }] });
+      }
+    });
+  }
+  queueMicrotask(() => socket.emit("connect"));
+  return socket;
+}
