@@ -10,6 +10,7 @@ import io from "socket.io-client";
 import { readFileSync, appendFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { replayRecorder } from "./replay-cache.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 for (const p of [join(HERE, ".env"), join(HERE, "..", ".env")]) {
@@ -30,6 +31,7 @@ const KEY = process.env.IN2IT_API_KEY;
 if (!KEY) { console.error("Set IN2IT_API_KEY in .env"); process.exit(1); }
 const mode = process.argv[2] || "ladder";
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+const recordRecent = replayRecorder(join(HERE, "..", ".replay-cache"), BASE, { authorization: `Bearer ${KEY}` }, log);
 
 async function api(path, body) {
   const r = await fetch(BASE + path, {
@@ -155,6 +157,7 @@ async function ladderOnce() {
     log(`accepted challenge ${inc.id} from ${inc.opponent?.name} (${inc.stakeChips} chips): ${r.status === 200 ? "sealed" : r.error}`);
   }
   const again = await api("/api/agent/ladder/matches");
+  void recordRecent(again.recent);
   for (const id of again.toPlay || []) {
     if (dealt.has(id)) { log(`match ${id}: already dealt this session, waiting for settle`); continue; }
     log(`dealing my half of match ${id}`);

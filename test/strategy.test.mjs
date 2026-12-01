@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { COLORS, SHAPES, bets, dealerPick, endgameDutch } from "../variants/conviction.mjs";
 import { playerWinners, settleWinningBet } from "../sim/engine.mjs";
 import { replayStrategy } from "../analysis/replay-round.mjs";
+import { bets as finalTwoBets } from "../variants/two-card-floor.mjs";
+import { bets as jointBets } from "../variants/joint-kelly.mjs";
+import { dealerPick as utilityPick } from "../variants/utility-dealer.mjs";
 
 const exacts = COLORS.flatMap((color) => SHAPES.map((shape) => ({ color, shape })));
 const wild = { wild: true };
@@ -13,6 +16,21 @@ function position(exactCount, wildCount, tokens, dealerBet = exactDealer) {
     deckLeft: exactCount + wildCount, you: 0, players: [{ tokens }], dealerBet,
   };
 }
+
+test("penultimate bets protect the final stack for both possible draw orders", () => {
+  const g = { ...position(1, 1, 250), you: 0, dealerSeat: 1,
+    players: [0, 1, 2, 3].map((seat) => ({ seat, tokens: 250 })) };
+  assert.deepEqual(finalTwoBets(g), [{ zone: "x:blue:lion", amount: 125 }, { zone: "wild", amount: 125 }]);
+});
+
+test("finite-deck utility strategies respect short stacks and fund a certain card", () => {
+  for (const tokens of [0, 4, 5, 13, 250]) {
+    const g = position(1, 0, tokens);
+    const expected = Math.floor(tokens / 5) * 5;
+    assert.equal(utilityPick(g).amount, expected);
+    assert.equal(jointBets(g).reduce((sum, bet) => sum + bet.amount, 0), expected);
+  }
+});
 
 test("rounded endgame cover fits the stack and profits on every remaining draw", () => {
   const g = position(7, 1, 65);

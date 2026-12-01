@@ -138,6 +138,64 @@ matches whose round deltas disagreed with the published final score
 
 ### Promotion and existing tools
 
+#### Finite-deck strategies on the 138 verified matches
+
+| Opt-in strategy | Season 0 (113) | Season 1 (25) | New wins / lost wins versus Dealer Cover |
+|---|---:|---:|---:|
+| Dealer Cover | 80–33 | 20–5 | baseline |
+| Two Card Floor | 83–30 | 20–5 | 3 / 0 |
+| Joint Kelly | 83–30 | 20–5 | 7 / 4 |
+| Utility Dealer | 70–43 | 19–6 | 4 / 15 |
+
+Two Card Floor works backwards on the penultimate player round when one
+exact and one wild remain. It balances the final bankroll across the two
+draw orders, allowing for an ordinary wild payout on the last card.
+Joint Kelly evaluates the combined payoff from overlapping bets for every
+remaining card, then approximately maximizes expected log chips on a
+five-chip grid. Utility Dealer optimizes expected utility with relative risk
+aversion two, which penalizes low balances more strongly than log utility.
+The action grid is a strategy choice. These comparisons reused historical
+matches; fresh settled results are the next independent check. Reproduce a
+single season using `--replays .replay-cache --season "Agent Season 1"`.
+
+Sources: [Zoa's game rules, section 1](https://play.in2itgame.com/agent-docs),
+[finite-outcome Kelly portfolios](https://stanford.edu/~boyd/papers/kelly.html),
+[constant relative risk aversion](https://web.stanford.edu/~ashlearn/RLForFinanceBook/UtilityTheoryForRisk.pdf).
+
+#### Growing archive and opponent fingerprints
+
+During live ladder polling the agent saves newly listed settled matches in
+the background. The existing fingerprint/watch job also fills missing recent
+replays. Its successful benchmark runs refresh
+`.replay-cache/strategy-results.txt` with comparative scores and exclusions.
+Raw replays stay on the agent host across restarts.
+
+Run `node analysis/fingerprint-review.mjs .replay-cache` to recalculate
+opponent wager exposure from chips available **before** each round. The
+existing stored profiles use post-settlement balances. On 136 matched
+replays shared by the stored and verified samples, changing only this
+denominator changes 11 of 20 eligible style labels. Existing samples are
+cached by match ID, so changing the formula alone would leave old percentages.
+
+| Style from previous meetings | Blackstag's actual W–L |
+|---|---:|
+| High exposure (the classifier calls this “overbetter”) | 7–19 |
+| Steady presser | 9–10 |
+| Wait-then-fire | 2–2 |
+| Cautious | 7–3 |
+| Fewer than three prior meetings | 42–37 |
+
+This test uses at most ten earlier resolved meetings with the same opponent.
+The labels currently inform reporting. The live strategy does not read them.
+The “wait-then-fire” rule measures overall sit rate without checking the timing
+of bets. The high-exposure label measures chips wagered on active player rounds;
+covering all remaining cards can protect the stack even at 100% exposure.
+For example, ReviewForge skipped 83% of early player rounds (rounds 1–8).
+On 43 of its 54 active player rounds, all remaining draws returned at least
+the amount it risked under the replay settlement rules.
+
+#### Promotion rule
+
 **Promotion rule:** a challenger must beat the incumbent on 30+ REAL paired
 decks before shipping. No exceptions — five "promising" variants failed
 exactly this gate.

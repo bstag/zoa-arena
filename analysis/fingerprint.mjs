@@ -15,16 +15,19 @@
    sit-rate of the older half vs the newer half; a shift beyond threshold
    flags a behavior change (reported in summary.drift and on stdout).
    Pruning: keep at most KEEP samples per opponent, newest kept.
-   Adaptation rule: class labels are trusted only at >= 3 samples; below
-   that the strategy layer uses the fleet default schedule.
+   Reporting rule: assign a class at >= 3 samples. The live strategies
+   do not currently select bets using these historical labels.
 
    Usage: node analysis/fingerprint.mjs [--out opponents.json] */
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, existsSync, mkdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cachedReplay, writeAtomic } from "../agent/replay-cache.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-for (const line of readFileSync(join(HERE, "..", ".env"), "utf8").split("\n")) {
+const envFile = join(HERE, "..", ".env");
+for (const line of (existsSync(envFile) ? readFileSync(envFile, "utf8") : "").split("\n")) {
   const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
   if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim();
 }
@@ -42,8 +45,10 @@ const cacheDir = join(HERE, "..", ".replay-cache");
 mkdirSync(cacheDir, { recursive: true });
 
 const H = { authorization: `Bearer ${KEY}` };
-const matches = await (await fetch(`${BASE}/api/agent/ladder/matches`, { headers: H })).json();
-const recent = matches.recent || [];
+const response = await fetch(`${BASE}/api/agent/ladder/matches`, { headers: H, signal: AbortSignal.timeout(15_000) });
+if (!response.ok) throw new Error(`Recent matches: HTTP ${response.status}`);
+const { recent } = await response.json();
+if (!Array.isArray(recent)) throw new Error("Recent matches unavailable");
 
 const store = existsSync(outPath) ? JSON.parse(readFileSync(outPath, "utf8")) : {};
 // migrate v1 profiles (no samples key)
@@ -51,25 +56,18 @@ for (const k of Object.keys(store)) if (!store[k].samples) store[k] = { samples:
 const pct = (amount, tokens) => tokens > 0 ? amount / tokens : 0;
 
 for (const m of recent) {
+  let replay;
+  try { replay = await cachedReplay(cacheDir, m.id, BASE, H); }
+  catch (e) { console.error(`replay ${m.id}: ${e.message}`); continue; }
   const opp = m.opponent && m.opponent.name;
   if (!opp) continue;
   store[opp] = store[opp] || { samples: {} };
   const S = store[opp].samples;
   if (S[m.id]) continue;                       // already harvested
 
-  const cache = join(cacheDir, `${m.id}.json`);
-  let replay;
-  if (existsSync(cache)) replay = JSON.parse(readFileSync(cache, "utf8"));
-  else {
-    const r = await fetch(`${BASE}/api/agent/ladder/matches/${m.id}/replay`, { headers: H });
-    const j = await r.json();
-    if (!j || j.error) { console.error(`replay ${m.id} unavailable`); continue; }
-    writeFileSync(cache, JSON.stringify(j));
-    replay = j;
-  }
   // duplicate-deal: the opponent's REAL bets are in THEIR side of the replay
   const oppSide = replay.challenger.userId === OUR_USER ? replay.defender : replay.challenger;
-  const oppSeatObj = Object.values(oppSide.table).find((s) => !s.isAI);
+  const oppSeatObj = Object.values(oppSide.table ?? {}).find((s) => !s.isAI);
   const oppSeat = oppSeatObj ? Number(oppSeatObj.seat) : null;
   if (oppSeat == null) continue;
 
@@ -159,6 +157,15 @@ for (const [name, entry] of Object.entries(store)) {
   entry.summary = out;
   summary[name] = out;
 }
-writeFileSync(outPath, JSON.stringify(store, null, 1));
+await writeAtomic(outPath, JSON.stringify(store, null, 1));
 console.log(JSON.stringify(summary, null, 1));
 if (drifted.length) console.log("DRIFT DETECTED:\n" + drifted.join("\n"));
+
+// This collector already runs under the ladder watch. Refresh the report
+// here so replaying the growing archive never competes with live play.
+const bench = spawnSync(process.execPath, [join(HERE, "paired-bench.mjs"), "--replays", cacheDir], { encoding: "utf8" });
+if (bench.status === 0) {
+  await writeAtomic(join(cacheDir, "strategy-results.txt"), `Updated ${new Date().toISOString()}\n${bench.stderr}${bench.stdout}`);
+} else {
+  console.error("Replay comparison was not refreshed:", bench.error?.message ?? bench.stderr);
+}

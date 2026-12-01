@@ -1,9 +1,8 @@
 /* Compare opt-in challengers with Conviction on identical decks and seats.
    Pass --replays DIRECTORY to score against recorded ladder opponents. */
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { playGame } from "../sim/simulate.mjs";
-import { humanSeat, replayStrategy } from "./replay-round.mjs";
+import { verifiedMatches, replayStrategy } from "./replay-round.mjs";
 import * as conviction from "../variants/conviction.mjs";
 import * as dealer from "../variants/dealer-log.mjs";
 import * as cover from "../variants/cover-floor.mjs";
@@ -11,9 +10,13 @@ import * as player from "../variants/player-growth.mjs";
 import * as combined from "../variants/dealer-cover.mjs";
 import * as portfolio from "../variants/portfolio-cover.mjs";
 import * as halfRisk from "../variants/half-risk-dealer.mjs";
+import * as jointKelly from "../variants/joint-kelly.mjs";
+import * as utilityDealer from "../variants/utility-dealer.mjs";
+import * as twoCardFloor from "../variants/two-card-floor.mjs";
 
 const strategies = { conviction, "dealer-log": dealer, "cover-floor": cover, "player-growth": player,
-  "dealer-cover": combined, "portfolio-cover": portfolio, "half-risk-dealer": halfRisk };
+  "dealer-cover": combined, "portfolio-cover": portfolio, "half-risk-dealer": halfRisk,
+  "joint-kelly": jointKelly, "utility-dealer": utilityDealer, "two-card-floor": twoCardFloor };
 
 function outcome(ours, theirs) {
   if (ours === theirs) return "T";
@@ -87,48 +90,13 @@ function scoreProfileReport(seeds) {
   }
 }
 
-const [flag, dir, detail] = process.argv.slice(2);
+const [flag, dir, ...options] = process.argv.slice(2);
 if (flag === "--replays" && dir) {
-  const cases = [];
-  const seen = new Set();
-  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
-    const replay = JSON.parse(readFileSync(join(dir, file), "utf8"));
-    if (!replay.challenger || !replay.defender) continue;
-    const sides = [replay.challenger, replay.defender];
-    const side = sides.find((s) => s?.userId === 395);
-    const opponent = sides.find((s) => s && s !== side)?.score;
-    if (!side) continue;
-    if (sides.some((s) => s.rounds?.length !== 19 || !Number.isFinite(s.score))) {
-      console.warn(`Excluded ${file}: incomplete match`);
-      continue;
-    }
-    const deck = (rounds) => rounds.map(({ card }) => card.wild ? "wild" : `${card.color}/${card.shape}`).join(",");
-    if (deck(sides[0].rounds) !== deck(sides[1].rounds)) {
-      console.warn(`Excluded ${file}: different deals`);
-      continue;
-    }
-    // Keep separate matches against different opponents on the same deal.
-    const key = String(replay.match?.id ?? JSON.stringify([replay.challenger.userId, replay.defender.userId,
-      side.rounds.map((r) => r.card.wild ? "wild" : [r.card.color, r.card.shape]), opponent, side.score]));
-    if (seen.has(key)) continue;
-    const errors = [];
-    for (const player of sides) {
-      const seat = humanSeat(player);
-      if (player.rounds.some((rd) => !rd.deltas)) {
-        errors.push(`${player.name}: missing round deltas`);
-        continue;
-      }
-      const total = player.rounds.reduce((balance, rd) => balance + (rd.deltas[seat] ?? 0), 250);
-      if (total !== player.score) errors.push(`${player.name}: reconstructed ${total}, recorded ${player.score}`);
-    }
-    if (errors.length) {
-      console.warn(`Excluded ${file}: ${errors.join(", ")}`);
-      continue;
-    }
-    seen.add(key);
-    cases.push({ side, file, opponent });
-  }
-  report("Settled ladder replays", cases, ({ side, file }, strat) => replayStrategy(side, strat, file).tokens, detail === "--matches");
+  const seasonAt = options.indexOf("--season");
+  const season = options[seasonAt + 1];
+  if (seasonAt >= 0 && (!season || season.startsWith("--"))) throw new Error("--season requires a season name");
+  const cases = verifiedMatches(dir).filter(({ match }) => seasonAt < 0 || match?.season?.name === season);
+  report(seasonAt < 0 ? "Settled ladder replays" : season, cases, ({ side, file }, strat) => replayStrategy(side, strat, file).tokens, options.includes("--matches"));
 } else {
   if (flag && flag !== "--profiles") throw new Error("Usage: node analysis/paired-bench.mjs [--profiles | --replays DIRECTORY [--matches]]");
   const rows = readFileSync(new URL("../agent/decks.jsonl", import.meta.url), "utf8").trim().split("\n")

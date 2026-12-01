@@ -1,9 +1,10 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { replayRecorder } from "../agent/replay-cache.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "zoa-runner-test-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -11,13 +12,15 @@ const stub = join(dir, "node_modules", "socket.io-client");
 mkdirSync(stub, { recursive: true });
 writeFileSync(join(stub, "package.json"), JSON.stringify({ main: "./socket.mjs" }));
 copyFileSync(new URL("../test-support/mock-arena.mjs", import.meta.url), join(stub, "socket.mjs"));
-for (const file of ["agent.mjs", "strategy.mjs"]) {
-  copyFileSync(new URL("../agent/" + file, import.meta.url), join(dir, file));
+const agentDir = join(dir, "agent");
+mkdirSync(agentDir);
+for (const file of ["agent.mjs", "strategy.mjs", "replay-cache.mjs"]) {
+  copyFileSync(new URL("../agent/" + file, import.meta.url), join(agentDir, file));
 }
 
 function run(scenario, log = "") {
-  writeFileSync(join(dir, "decks.jsonl"), log);
-  const child = spawnSync(process.execPath, ["agent.mjs"], {
+  writeFileSync(join(agentDir, "decks.jsonl"), log);
+  const child = spawnSync(process.execPath, ["agent/agent.mjs"], {
     cwd: dir, encoding: "utf8", timeout: 5000,
     env: { ...process.env, IN2IT_API_KEY: "fixture", ZOA_URL: "https://fixture.invalid",
       ZOA_STRATEGY: "", ZOA_HARVEST: "1", ZOA_TEST_SCENARIO: JSON.stringify(scenario) },
@@ -53,4 +56,30 @@ test("idle harvest keeps twelve games, verifies every guard, and allows the last
   assert.deepEqual(run({ ...eligible, events: [
     { ...entered, scheduledAt: "2100-01-01" }, { ...entered, scheduledAt: new Date().toISOString() },
   ] }).joins, []);
+});
+
+test("a stalled replay fetch leaves ladder polling and play available", () => {
+  const result = run({ table: "ladder", recent: [{ id: 2001 }], stallReplay: true, polls: 6 });
+  assert.deepEqual(result.joins, ["lobby:ladderMatch"]);
+  assert.equal(result.requests.filter((p) => p === "ladder/matches/2001/replay").length, 1);
+});
+
+test("replay collection retries incomplete data, deduplicates polls, and reuses archived matches after restart", async (t) => {
+  const cache = join(dir, "archive");
+  const replay = { match: { id: 2010, status: "resolved", resolution: "score" },
+    challenger: { rounds: Array(19).fill({}), score: 150 }, defender: { rounds: Array(19).fill({}), score: 125 } };
+  const errors = [];
+  let calls = 0;
+  const fetch = t.mock.method(globalThis, "fetch", async () => ({
+    ok: true, json: async () => (++calls === 1 ? { ...replay, defender: { rounds: [] } } : replay),
+  }));
+  const recorder = () => replayRecorder(cache, "https://fixture.invalid", {}, (error) => errors.push(error));
+  const collect = recorder();
+  const matches = [{ id: 2010 }, { id: "2010" }];
+  await collect(matches);
+  assert.match(errors[0], /settled replay unavailable/);
+  await Promise.all([collect([]), collect(matches)]);
+  assert.deepEqual(JSON.parse(readFileSync(join(cache, "2010.json"), "utf8")), replay);
+  await recorder()(matches);
+  assert.equal(fetch.mock.callCount(), 2);
 });

@@ -36,8 +36,9 @@ globalThis.fetch = async (url) => {
     "tournaments/me/table": { table: scenario.table === "cup" ? { ready: true, joinCode: "abc", label: "Cup" } : null },
     tournaments: { tournaments: scenario.events ?? [] },
     "ladder/season": { season: { state: live ? "live" : "paused" }, me: { onLadder: true, busy: true } },
-    "ladder/matches": { toPlay: [42] },
+    "ladder/matches": { toPlay: [42], recent: scenario.recent ?? [] },
   };
+  if (scenario.stallReplay && path.endsWith("/replay")) return new Promise(() => {});
   if (!(path in responses)) throw new Error("Unexpected request " + path);
   const failed = path === scenario.fail && (path !== "me" || requests.length > 1);
   return { ok: !failed, status: failed ? 503 : 200, json: async () => responses[path] };
