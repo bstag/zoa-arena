@@ -1,15 +1,14 @@
 /* Offline simulator for The Intuition Game — reproduce thousands of games
    locally so strategies can be A/B tested without burning the 96 games/day cap.
 
-   The deck is generated with the site's documented provably-fair shuffle, so
-   sim results transfer directly to live play for any strategy that only reads
-   `history` (which ours does — the deck order is unknowable in advance).
+   The shuffle is verified against recorded decks. Dealer turns and house
+   calls are modeled; calibrate their impact before interpreting chip scores.
 
    node sim/simulate.mjs --seeds 500 --strategy ./agent/strategy.mjs [--table 4]
    node sim/simulate.mjs --seeds 500 --strategy ./agent/strategy.mjs --verbose
 
-   Output: final-token distribution (min/median/mean/p90/max), win rate vs the
-   table, and per-round aggregate EV so you can see WHERE a strategy earns. */
+   Output: final-token distribution, fraction finishing above the starting
+   stack, and mean chip delta by round. */
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { deckFromSeed, playerWinners, settleDealer, settleWinningBet } from "./engine.mjs";
@@ -34,17 +33,18 @@ async function loadStrategy(spec) {
   throw new Error(`cannot load strategy ${spec}`);
 }
 
-/** play one full 19-card game. dealer rotates by round and seat zero deals first. */
-export function playGame(seed, strat, tableSize = TABLE, ourSeat = 0) {
+/** Play a 19-card game. Without a supplied schedule, dealer turns rotate from seat zero. */
+export function playGame(seed, strat, tableSize = TABLE, ourSeat = 0, schedule) {
   const deck = deckFromSeed(seed);
   let tokens = START_TOKENS;
   const trace = [];
   for (let round = 1; round <= 19; round++) {
     const card = deck[round - 1];
     const history = deck.slice(0, round - 1);
+    const scheduledRound = schedule?.[round - 1];
     const g = {
       history, round, deckLeft: 19 - (round - 1),
-      dealerSeat: (round - 1) % tableSize, you: ourSeat,
+      dealerSeat: scheduledRound?.dealerSeat ?? (round - 1) % tableSize, you: ourSeat,
       players: Array.from({ length: tableSize }, (_, i) => ({ seat: i, tokens: i === ourSeat ? tokens : START_TOKENS })),
       dealerBet: null,
     };
@@ -56,7 +56,7 @@ export function playGame(seed, strat, tableSize = TABLE, ourSeat = 0) {
       delta = settleDealer(pick, card);
     } else {
       // the dealer's pick happens before betting; a stand-in house dealer prices the same four-way EV
-      const house = naiveDealerPick(g);
+      const house = scheduledRound?.dealerBet ?? naiveDealerPick(g);
       g.dealerBet = { seat: g.dealerSeat, zone: house.zone, amount: house.amount };
       const winners = playerWinners(card, g.dealerBet);
       for (const b of strat.bets(g)) delta += settleWinningBet(b, winners, g.dealerBet);

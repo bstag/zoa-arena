@@ -162,6 +162,49 @@ Sources: [Zoa's game rules, section 1](https://play.in2itgame.com/agent-docs),
 [finite-outcome Kelly portfolios](https://stanford.edu/~boyd/papers/kelly.html),
 [constant relative risk aversion](https://web.stanford.edu/~ashlearn/RLForFinanceBook/UtilityTheoryForRisk.pdf).
 
+#### Synthetic validation against ladder replays (December 1)
+
+The shuffle reproduced all 2,622 cards from 138 verified matches. A wild
+draw pays the wild spot alone, including when the dealer called wild. All
+13 recorded with-dealer wagers in that situation lost. After correcting the
+simulator, winning zones and every seat's chip change matched the archive
+across 5,244 table-rounds. Six additional match files failed verification.
+
+| Test | Dealer Cover | Two Card Floor | Joint Kelly | Kelly Finish |
+| --- | ---: | ---: | ---: | ---: |
+| Wins against the recorded opponent on 138 original decks | 100 | 103 | 103 | 103 |
+| Wins on 6,624 color and shape relabelings | 4,585 | 4,599 | 4,749 | 4,749 |
+| Higher / lower / equal chips vs Dealer Cover, 4,096 fresh decks with fixed house behavior | baseline | 570 / 562 / 2,964 | 2,511 / 1,577 / 8 | 2,511 / 1,577 / 8 |
+| Higher / lower / equal chips vs Dealer Cover, 4,096 more fresh decks with sampled house behavior | baseline | 514 / 513 / 3,069 | 2,566 / 1,520 / 10 | 2,566 / 1,520 / 10 |
+
+Each relabeling preserves draw order, wild timing and both tables' recorded
+actions under the same color and shape mapping. Joint Kelly gained 289 wins
+and gave back 125 relative to Dealer Cover. Grouping the 48 relabelings by
+their original match gives an approximate 95% interval of +0.5 to +4.5
+percentage points. Repeated opponents can introduce additional dependence.
+Kelly Finish uses Two Card Floor when one wild and one exact card remain.
+It changed chip totals in 1,081 relabelings but changed zero outcomes versus
+Joint Kelly. All four strategies finished 20–5 on the 25 original Season 1
+matches.
+
+The fixed simulator matched the recorded dealer seat on 2,437 of 2,622
+rounds and the called zone on 419 of 1,932 rounds where both dealers were
+house seats. The second model samples seat rotations and call preferences
+from 113 Season 0 matches, using only cards visible before each decision.
+On the 25 Season 1 decks, both models agreed with exact replay outcomes for
+Joint Kelly on all 25 and for Dealer Cover on 24. The sampled model uses the
+median of 16 simulations per validation deck. Both fresh-deck tests compare
+final chips on the same shuffle and house decisions for each strategy.
+Use newly settled matches to measure wins against actual opponents.
+
+Rerun with the agent's growing replay archive from the repository root.
+
+```sh
+node analysis/fresh-deck-check.mjs 4096 .replay-cache
+node analysis/house-template-check.mjs .replay-cache 4096
+node analysis/replay-symmetry.mjs .replay-cache
+```
+
 #### Growing archive and opponent fingerprints
 
 During live ladder polling the agent saves newly listed settled matches in
@@ -206,7 +249,7 @@ exactly this gate.
    (bets are simultaneous → true counterfactual), scores chip-for-chip
    against the opponent's real score. Calibrated to reproduce real scores
    exactly (settlement rules learned the hard way: component-compare dealer
-   hits, wild-rounds-kill-wd unless rider, wd/ad inversion).
+   hits, wild draws pay only the wild spot, wd/ad inversion).
 2. **`analysis/deck-compare.mjs`** — ranks strategies head-to-head across the
    harvested REAL deck corpus (`agent/decks.jsonl`).
 3. **`analysis/bet-audit.mjs`** — scores every bet we've ever made against

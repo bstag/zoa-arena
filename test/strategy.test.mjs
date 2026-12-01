@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { COLORS, SHAPES, bets, dealerPick, endgameDutch } from "../variants/conviction.mjs";
 import { playerWinners, settleWinningBet } from "../sim/engine.mjs";
+import { playGame } from "../sim/simulate.mjs";
 import { replayStrategy } from "../analysis/replay-round.mjs";
 import { bets as finalTwoBets } from "../variants/two-card-floor.mjs";
 import { bets as jointBets } from "../variants/joint-kelly.mjs";
@@ -10,6 +11,20 @@ import { dealerPick as utilityPick } from "../variants/utility-dealer.mjs";
 const exacts = COLORS.flatMap((color) => SHAPES.map((shape) => ({ color, shape })));
 const wild = { wild: true };
 const exactDealer = { zone: "x:blue:lion" };
+
+test("a house schedule changes only the specified turns and preserves the shuffle", () => {
+  const strategy = { bets, dealerPick };
+  const normal = playGame("schedule-test", strategy, 4, 0);
+  const custom = playGame("schedule-test", strategy, 4, 0, [
+    { dealerSeat: 2, dealerBet: { zone: "wild", amount: 5 } },
+  ]);
+  assert.equal(normal.trace[0].isDealer, true);
+  assert.deepEqual(custom.trace[0].dealerBet, { seat: 2, zone: "wild", amount: 5 });
+  assert.deepEqual(custom.trace.map((t) => t.card), normal.trace.map((t) => t.card));
+  assert.deepEqual(custom.trace.slice(1).map((t) => t.dealerBet.seat),
+    normal.trace.slice(1).map((t) => t.dealerBet.seat));
+});
+
 function position(exactCount, wildCount, tokens, dealerBet = exactDealer) {
   return {
     history: [...exacts.slice(exactCount), ...Array(3 - wildCount).fill(wild)],
@@ -83,9 +98,10 @@ test("replay and audit settle recorded actions at a nonzero seat", () => {
   assert.throws(() => replayStrategy(side, strategy, "fixture"), /round 2, seat 1: recorded delta 45, computed 50/);
 });
 
-test("a wild draw only pays with-dealer when the dealer called wild", () => {
+test("on a wild rider draw the wild spot wins and the with-dealer bet loses", () => {
   const bet = { zone: "wd", amount: 5 };
   assert.equal(settleWinningBet(bet, playerWinners(wild, exactDealer), exactDealer), -5);
   const rider = { zone: "wild" };
-  assert.equal(settleWinningBet(bet, playerWinners(wild, rider), rider), 5);
+  assert.equal(settleWinningBet(bet, playerWinners(wild, rider), rider), -5);
+  assert.equal(settleWinningBet({ zone: "wild", amount: 5 }, playerWinners(wild, rider), rider), 50);
 });

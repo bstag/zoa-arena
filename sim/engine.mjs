@@ -46,7 +46,9 @@ export function settleDealer({ zone, amount }, card) {
 }
 
 export function playerWinners(card, dealerBet) {
-  if (card.wild) return dealerBet?.zone === "wild" ? ["wild", "wd"] : ["wild"];
+  // The rider doubles wild's payout. Recorded wild draws still pay only
+  // the wild spot, including when a player also wagers with the dealer.
+  if (card.wild) return ["wild"];
   const hit = dealerBet && settleDealer({ zone: dealerBet.zone, amount: 1 }, card) > 0;
   return [`x:${card.color}:${card.shape}`, `c:${card.color}`, `s:${card.shape}`, hit ? "wd" : "ad"];
 }

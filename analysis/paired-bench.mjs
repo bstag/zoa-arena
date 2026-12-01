@@ -13,10 +13,11 @@ import * as halfRisk from "../variants/half-risk-dealer.mjs";
 import * as jointKelly from "../variants/joint-kelly.mjs";
 import * as utilityDealer from "../variants/utility-dealer.mjs";
 import * as twoCardFloor from "../variants/two-card-floor.mjs";
+import * as kellyFinish from "../variants/kelly-finish.mjs";
 
 const strategies = { conviction, "dealer-log": dealer, "cover-floor": cover, "player-growth": player,
   "dealer-cover": combined, "portfolio-cover": portfolio, "half-risk-dealer": halfRisk,
-  "joint-kelly": jointKelly, "utility-dealer": utilityDealer, "two-card-floor": twoCardFloor };
+  "joint-kelly": jointKelly, "utility-dealer": utilityDealer, "two-card-floor": twoCardFloor, "kelly-finish": kellyFinish };
 
 function outcome(ours, theirs) {
   if (ours === theirs) return "T";
