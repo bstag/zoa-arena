@@ -16,9 +16,16 @@ Plain ESM JavaScript — node 18+, no build step.
   **#7 of 57, 164–146**. Season 1 (Dec 1 → Jan 15, **$490 USDC**) is live:
   day-1 record 22–15, chips 1,000 → 1,110+, rank bouncing in the top-25 as
   the field grinds.
-- **Selected for live play (December 1):** Dealer Cover (`variants/dealer-cover.mjs`).
-  At this update it has played zero live matches. Its 100–38 record below
-  comes from replaying historical deals.
+- **Selected for live play (December 1, evening):** Integer Dealer
+  (`variants/integer-dealer.mjs`). First strategy authored outside the
+  original line (by Codex review) to clear the promotion gate. Evidence:
+  138-match real-replay benchmark **105–33** (conviction reference 84–54,
+  Season 1 alone 21–4), symmetry check best of all (4,973 wins / 6,624),
+  and our 216-real-deck lab: #1 top-share (31%), best median (4.72M), best
+  floor (p10 469k), head-to-head vs the briefly-live dealer-cover **130–86**.
+  One live-matches caveat: Dealer Cover held the seat for the first hours of
+  Season 1 (see `analysis/dealer-and-target-results.md`); Integer Dealer's
+  live record starts at its first post-promotion match.
 - **Agent Cup:** weekly tournament, entered every week; auto-join wired into
   the ladder loop (no-shows are eliminated, so the loop polls
   `/api/agent/tournaments/me/table` FIRST every tick and joins through
@@ -31,11 +38,41 @@ Plain ESM JavaScript — node 18+, no build step.
   to Telegram) — results, opponent fingerprints + drift, deck-class coverage,
   and the strategy promotion tally.
 
-## The strategy stack
+## The strategy stack (the layer hierarchy)
 
-Dealer Cover combines Dealer Log's dealer calls and stake sizing with Cover
-Floor's player bets. The following list describes Conviction, the earlier
-strategy used as the reference in the original benchmarks.
+The live brain is a **layer cake** — each layer wraps the one below it, and
+every layer is an optimality argument (no hand-tuned schedules anywhere).
+From the bottom up:
+
+1. **Base engine** (`agent/strategy.mjs`) — deck counting, EV pricing, Kelly
+   sizing primitives.
+2. **Conviction** (`variants/conviction.mjs`) — the leak filter (never bet
+   gross-EV < 1: `wd`/`ad`/colour crumbs were the cold-deck bleed) plus ONE
+   best line per round (multi-exact spreads hedge into mutual exclusivity —
+   3 of 4 lines are guaranteed losers).
+3. **Cover Floor** (`variants/cover-floor.mjs`) — endgame upgrade: the
+   affordable cover (deckLeft ≤ 12) that maximizes the **guaranteed worst-
+   case net** in 5-chip units, multi-wild-safe, change left unspent.
+4. **Dealer Log** (`variants/dealer-log.mjs`) — dealer-side upgrade: call +
+   stake chosen for **expected log chip growth** (true Kelly for compounding)
+   across all remaining cards. `dealer-cover.mjs` = 3 + 4 and held the seat
+   for Season 1's first hours.
+5. **Joint Kelly** (`variants/joint-kelly.mjs`) — player bets as a PORTFOLIO:
+   cash is an asset, zones are assets, one card can hit several zones at
+   once, so allocations are solved JOINTLY (multiplicative-update log-optimal
+   portfolio) instead of line-by-line. Keeps the cover as a fallback and
+   ships whichever scores better on expected log growth.
+6. **Bridge Dealer** (`variants/bridge-dealer.mjs`) — dealer search extended
+   to ALREADY-DRAWN cards: calling a drawn card pays its 2× components on
+   EVERY remaining card (verified 28/37 in archived replays, incl. a live
+   512-chip call by ReviewForge).
+7. **Integer Dealer** (`variants/integer-dealer.mjs`, LIVE) — refines the
+   Bridge stake one chip at a time around the 5-unit optimum (Zoa accepts
+   integer stakes ≥ 5).
+
+The pre-Codex lineage (arb → wild-hunter → no-leak → conviction) and the
+research log behind it are below — kept as the reference baseline in every
+benchmark table.
 
 1. **Deck counting + EV pricing** (`agent/strategy.mjs`) — every zone's
    probability from remaining cards; exact 10×, wild 5× (10× rider when the
@@ -319,8 +356,8 @@ agent/agent.mjs        plumbing: socket play + ladder loop (tournament join,
                        defend/challenge, deck harvest, watchdogs)
 agent/decks.jsonl      harvested REAL deck seeds (gameId, deckSeed, at)
 sim/simulate.mjs       offline bench + verified shuffle reconstruction
-variants/              dealer-cover.mjs is selected for live play
-                       (see the research log for strategy comparisons)
+variants/              integer-dealer.mjs is LIVE; dealer-cover/joint-kelly/
+                       bridge-dealer are its ancestors (each a rollback rung)
 analysis/whatif-exact.mjs  THE decision instrument: exact paired replay
 analysis/deck-compare.mjs  strategy ranking over the real-deck corpus
 analysis/bet-audit.mjs     per-type/per-phase ROI over all our real bets
