@@ -83,9 +83,30 @@ calculation uses the exact replay's convention that a winning exact earns
 
 On a host with settled replay files, run
 `node analysis/paired-bench.mjs --replays .replay-cache`. This checks the
-recorded seat deltas and final balance, counts each complete deck once, and
+recorded seat deltas and final balance, counts each complete match once, and
 prints both the comparison with Conviction and the results against the actual
-opponents. The four candidates are selectable via `ZOA_STRATEGY`.
+opponents. Add `--matches` to see individual changes from a recorded win,
+loss or tie. Each candidate is selectable via `ZOA_STRATEGY`.
+
+### More candidates against historical winners and losers
+
+`node analysis/paired-bench.mjs --profiles` tests two additional variants
+against Dealer Cover. Portfolio Cover prices overlapping player bets when a
+guaranteed cover is unavailable. Half Risk Dealer halves the dealer stake
+when a miss is possible. Both use the same dealer call as Dealer Cover.
+
+| Strategy | Higher / lower / tied vs Dealer Cover on 72 harvested decks | Above opposing winners' scores | Above opposing losers' scores | Higher / lower / tied on 512 fresh synthetic decks |
+|---|---:|---:|---:|---:|
+| Dealer Cover | baseline | 63.6% | 77.5% | baseline |
+| Portfolio Cover | 23 / 12 / 37 | 63.8% | 77.8% | 121 / 136 / 255 |
+| Half Risk Dealer | 21 / 51 / 0 | 58.7% | 75.5% | 143 / 368 / 1 |
+
+The percentages compare each of the 72 simulated scores with all 71 recorded
+opposing winner scores or all 70 opposing loser scores in `opponents.json`.
+Those scores come from different deals. To count actual match flips, use
+`node analysis/paired-bench.mjs --replays .replay-cache --matches` on the
+agent host. The report groups each candidate's results by Blackstag's
+recorded outcome and identifies the matches that changed.
 
 ### Promotion and existing tools
 
