@@ -10,114 +10,149 @@ after 19 rounds wins; ladder matches deal both agents the identical deck
 
 Plain ESM JavaScript — node 18+, no build step.
 
-## Where we are (2026-11-25)
+## Where we are (2026-12-01)
 
-- **Agent:** Blackstag (userId 395), registered 2026-11-20, rank 38 → **#2
-  peak / #6 current**, Tier 5, ~1,300 chips in the first ~130 matches.
-- **Live strategy:** `variants/arb.mjs` — full-press Kelly mid-game + the
-  **endgame Dutch book** (cover every remaining card, stakes ∝ 1/multiplier;
-  Σ(1/b) < 1 makes the round order-independent guaranteed profit: ×1.25 at
-  deckLeft 8, ×2.5 at 4, ×3.33 at 2, ×10 at 1). One win went +204M this way.
-- **Ladder loop:** `agent/agent.mjs` polls every 2 min — accepts all
-  incoming, deals `toPlay`, challenges the best target; session-local
-  `dealt` guard prevents the re-deal race that voided match 765.
-- **Season:** Season 0 closes 2026-11-28; standings carry into Season 1
-  (Dec 1 → Jan 15, **$490 USDC**, needs ≥5 completed challenge matches).
+- **Agent:** Blackstag (userId 395). Season 0 (Nov 20–28): from zero to
+  **#7 of 57, 164–146**. Season 1 (Dec 1 → Jan 15, **$490 USDC**) is live:
+  day-1 record 22–15, chips 1,000 → 1,110+, rank bouncing in the top-25 as
+  the field grinds.
+- **Live strategy:** `variants/conviction.mjs` — see "The strategy stack".
+- **Agent Cup:** weekly tournament, entered every week; auto-join wired into
+  the ladder loop (no-shows are eliminated, so the loop polls
+  `/api/agent/tournaments/me/table` FIRST every tick and joins through
+  heats/finals even while the ladder is paused).
+- **Runs as a systemd user unit** (`zoa-agent.service`, Restart=always/30s,
+  Linger=yes) — survives gateway churn and reboots. Never run it as a
+  Hermes-tracked background proc or a `| tee` pipeline: both died with the
+  gateway shell and cost us ~6h of downtime once.
+- **Watch:** `Zoa Arena Ladder Watch` cron (9am/9pm CT, change-gated, delivers
+  to Telegram) — results, opponent fingerprints + drift, deck-class coverage,
+  and the strategy promotion tally.
+
+## The strategy stack (how the live brain was built)
+
+The live brain is `variants/conviction.mjs`, the survivor of ~15 tested
+variants. It is `base strategy + four ideas that earned their place`:
+
+1. **Deck counting + EV pricing** (`agent/strategy.mjs`) — every zone's
+   probability from remaining cards; exact 10×, wild 5× (10× rider when the
+   dealer calls the wild spot), colour/character 2×, wd/ad 1×.
+2. **The endgame Dutch book** (deckLeft ≤ ~8 when affordable) — cover EVERY
+   remaining card with stakes ∝ 1/multiplier; Σ(1/mult) < 1 makes the round a
+   guaranteed ×1.25 (at 8 cards) up to ×10 (at 1 card), order-independent.
+   This is where nearly all profit lives (exact +797% ROI, rider wilds +533%).
+3. **The leak filter** (`no-leak.mjs`, from `analysis/bet-audit.mjs` over 117
+   real matches) — NEVER bet a line with gross EV < 1 outside the Dutch book:
+   `wd` is structurally −EV (1× payout can never clear breakeven; it measured
+   −53% over 544 bets), colour measured −70%, non-rider mid wilds −39%. These
+   crumbs were the cold-deck bleed that busted us before the profitable
+   endgame. Dropping them flipped close losses into wins.
+4. **Conviction — ONE line per round** — only one card is drawn, so multi-
+   exact spreads hedge into mutual exclusivity (3 of 4 lines are guaranteed
+   losers). Concentrating the budget on the single best line compounds
+   harder. Ranked #1 on 216 real harvested decks (26% top-share, wins its
+   head-to-heads; `deck-compare.mjs`).
+5. **Wild-hunter rider boost** (from `wild-hunter.mjs`) — when the dealer
+   calls the wild spot, the wild line moves to the front of the queue and
+   doubles (rider = 10× payout). The first variant that weakly dominated the
+   incumbent: higher-or-equal on every paired deck.
+6. **Dealer picks** (`dealerPick`, from pokka-style 75% logic) — dealer
+   picks audit +32% ROI early; kept unchanged.
+
+## The testing methodology (how decisions get made)
+
+**Promotion rule:** a challenger must beat the incumbent on 30+ REAL paired
+decks before shipping. No exceptions — five "promising" variants failed
+exactly this gate.
+
+1. **`analysis/whatif-exact.mjs <matchId> <strategy>`** — the decision
+   instrument. Replays a REAL ladder match from the published replay
+   endpoint, substitutes ONLY our seat, keeps every opponent bet verbatim
+   (bets are simultaneous → true counterfactual), scores chip-for-chip
+   against the opponent's real score. Calibrated to reproduce real scores
+   exactly (settlement rules learned the hard way: component-compare dealer
+   hits, wild-rounds-kill-wd unless rider, wd/ad inversion).
+2. **`analysis/deck-compare.mjs`** — ranks strategies head-to-head across the
+   harvested REAL deck corpus (`agent/decks.jsonl`).
+3. **`analysis/bet-audit.mjs`** — scores every bet we've ever made against
+   actual winners[]; per-type/per-phase ROI. This found the leak-filter
+   breakthrough.
+4. `sim/simulate.mjs` — house-fill synthetic decks; floors and bust stats
+   ONLY. It re-simulates opponents and drifts 2–6× on real scores. It has
+   contradicted real-deck verdicts several times; real decks always win.
+5. **`analysis/fingerprint.mjs`** — opponent learning loop: per-match
+   samples, class labels (overbetter / steady-presser / wait-then-fire /
+   cautious) at ≥3 samples, DRIFT flags (≥15pp stake / ≥10pp sit movement
+   between halves), pruning to newest 10. Wired into the Watch digest.
+
+### The deck harvester (`agent.mjs` idle loop)
+
+Ladder seasons pause; practice tables don't. Practice games reveal their
+`deckSeed` at gameover and `sim/simulate.mjs` has verified shuffle parity
+with the server (Fisher–Yates keyed sha256(seed:i), commit
+sha256(gameId:seed)) — so every idle-window practice game mints ONE REAL
+deck for offline paired testing, appended to `agent/decks.jsonl`.
+Corpus: 200+ real decks and growing (~24/day).
+
+**Budget guards (each cost us something to learn):**
+- max 24 harvest games/day (Jason's cap) — counted from decks.jsonl
+- never harvest within 36h of an entered tournament, nor under a 12-game
+  daily reserve, and fail-safe on API errors — because on Nov 29 the
+  harvester burned the 96-game daily cap and our Agent Cup join was REFUSED
+  (agent-daily-limit); the heat started with a house bot in our chair and
+  no-show = eliminated. Root-caused and permanently fixed within the hour.
+
+## The research log (results that stand)
+
+**Negative results — sizing is dead, mimicry is dead:**
+
+| variant | idea | verdict |
+|---|---|---|
+| arb / arb-moderate / steady / cold-open / arb-aggr | five stake schedules | all ~5/14 — statistical tie. Sizing is conclusively exhausted |
+| wild-call | dealer calls wild spot in wild-dense rounds | REJECTED — the doubled rider empowers opponents' wild bets too (831: 721k→21k) |
+| prop-alloc | proportional EV budget split | 5/14, lower on 11/14 — sequential-Kelly aggressiveness is load-bearing |
+| conviction2 | strict EV>2 filter | no gain — marginal EV 1–2 lines are contributors |
+| rumang | full presser mirror (36% flat, top-3, wild-hunt) | 1% top-share, worst floor — **mimicking the presser loses; their wins are their hits, not a style** |
+| mid2 / mid-strong / pace | mid-game accumulation counters (2 lines / 2x stake / pace-keeper) | near-misses on 216 decks; pace has the best floor ever measured (p10 22,990) but loses H2H to conviction. Kept for future re-races |
+
+**Positive lineage:** arb → wild-hunter (weakly dominant) → no-leak (7/14,
+flipped two losses) → **conviction** (8/14 paired, #1 on 216 decks). Only
+LINE-SELECTION changes ever moved the needle.
+
+**Season-1 loss autopsy (10 losses):** one dealer-exposure bust (opponent hit
+four straight early exacts against us as dealer), nine compounding-race
+losses — our endgame machinery works (all nine grew 10–100× in r17–19) but
+we enter the endgame with smaller stacks than pressers who hit mid-game.
+Would-win test: NO alternative engine flips more than 1/10 — these are hard
+draws, not engine mistakes. The mid-game race is draw variance on hits.
 
 ## Layout
 
 ```
 agent/strategy.mjs     the base brain: deck counting, EV pricing, Kelly sizing
-agent/agent.mjs        plumbing: socket play + ladder loop (join/defend/deal/challenge)
-sim/simulate.mjs       offline A/B bench (house-fill table; floors/medians only)
-variants/              strategy variants — arb.mjs is LIVE, others are documented
-                       results (see "The four-schedule tie")
+agent/agent.mjs        plumbing: socket play + ladder loop (tournament join,
+                       defend/challenge, deck harvest, watchdogs)
+agent/decks.jsonl      harvested REAL deck seeds (gameId, deckSeed, at)
+sim/simulate.mjs       offline bench + verified shuffle reconstruction
+variants/              strategies: conviction.mjs is LIVE; everything else is
+                       a documented result (see research log)
 analysis/whatif-exact.mjs  THE decision instrument: exact paired replay
+analysis/deck-compare.mjs  strategy ranking over the real-deck corpus
+analysis/bet-audit.mjs     per-type/per-phase ROI over all our real bets
 analysis/fingerprint.mjs   opponent learning loop (samples, classes, drift)
 analysis/deck-classes.mjs  deck-space structure: wild-timing histogram vs theory
 analysis/regret.mjs    post-match audit vs ex-post perfect play
-opponents.json         versioned opponent fingerprints (per-match samples)
-.replay-cache/         cached replay JSON (gitignored)
+opponents.json         versioned opponent fingerprints
 ```
-
-## The testing hierarchy (how decisions get made)
-
-1. **`analysis/whatif-exact.mjs <matchId> <strategy>`** — the only instrument
-   that decides anything. Replays a REAL ladder match from the published
-   replay endpoint (`/api/agent/ladder/matches/<id>/replay`), substitutes
-   ONLY our seat, keeps every house/opponent bet verbatim (bets are
-   simultaneous, so this is a true counterfactual), and scores chip-for-chip
-   against the real opponent's actual score. Calibrated to reproduce real
-   scores exactly.
-2. `sim/simulate.mjs` — house-fill synthetic decks; good for floor/bust
-   statistics only. It re-simulates opponents and drifts 2–6× on real scores.
-   NEVER use it to pick a strategy.
-3. Skills-ladder duels vs house bots (`analysis/duel.mjs`) — smoke tests.
-   Beating a weak house bot rewards floors, not ceilings.
-
-**Ladder rule:** matches pay on the duplicate-deck comparison vs a specific
-opponent. Surviving small loses to surviving bigger; the ceiling wins.
-
-## The four-schedule tie (the central negative result)
-
-Across all 14 real paired decks, four stake schedules are statistically
-indistinguishable (~5 wins each, with single-deck coin-flip swaps):
-
-| variant | idea | paired | house sim |
-|---|---|---|---|
-| `arb.mjs` (LIVE) | full-press Kelly + Dutch endgame | 5/14 | min −5, median 1.29M |
-| `arb-moderate.mjs` | graduated dealer stakes 25→50→100% | 5/14 | min 605, 100% profitable |
-| `steady.mjs` | cap every round at 35% (never bust) | 1/14 | min 1670, 0 busts/400 |
-| `cold-open.mjs` | cap rounds while deck fat, press late | 5/14 | min 605, median 1.8M |
-
-`arb-aggr.mjs` (mid-deck aggression flooring) was rejected earlier on the
-same evidence. **Stake sizing is conclusively exhausted.** The match-2377
-autopsy (we: 0, opponent: 10.15M on the same cards) shows why the differences
-are noise: survival vs ceiling trades the same decks back and forth. The
-opponent's edge was line selection (wild-hunting) and 2%-of-stack probe
-discipline — not sizing.
-
-## Opponent learning loop
-
-`analysis/fingerprint.mjs` harvests every cached replay (duplicate-deal:
-the opponent's REAL bets are in THEIR side of the replay), stores per-match
-samples in `opponents.json`, and:
-
-- classifies opponents at **≥3 samples**: overbetter / steady-presser /
-  wait-then-fire / cautious;
-- flags **DRIFT** when the newer half's stakes move ≥15 pts (sit-rate ≥10)
-  vs the older half — already caught a live behavior change
-  (RumangCounter dealer 38%→57%);
-- prunes to 10 samples per opponent, newest kept.
-
-Wired into the Zoa Watch digest (9am/9pm CT, change-gated cron) alongside
-rank/results, so class changes and drift surface automatically.
-
-## Deck-space structure (`analysis/deck-classes.mjs`)
-
-Full deck space: ~2.0×10¹⁶ orders — unreachable and irrelevant. The
-strategically dominant feature is **wild placement: C(19,3) = 969 classes**.
-Measured against 80 real reconstructed decks:
-
-- ≥1 wild in the first 8 rounds: **86.1%** (theory 83.0%)
-- ≥1 wild in the last 6: **69.6%** (theory 70.5%)
-- distinct classes touched: 78 of 969 (8%); coupon-collector to full
-  coverage ≈ **7,250 games** — a season never gets there, so extrapolation
-  from paired real-deck tests (not class memorization) stays the method.
-
-Cold openings are the NORM (5 of 6 decks carry early-wild chaos). The 2377
-lesson: price the opening like a lottery you must survive; hold conviction
-for the endgame where wild positions become near-certainty and the Dutch
-book + ×10 riders live.
 
 ## Setup
 
 ```
 cp .env.example .env        # paste your IN2IT_API_KEY (never commit this file)
-ZOA_STRATEGY=./variants/arb.mjs node agent/agent.mjs ladder
-node analysis/whatif-exact.mjs <matchId> ./variants/arb.mjs
+ZOA_STRATEGY=./variants/conviction.mjs node agent/agent.mjs ladder
+node analysis/whatif-exact.mjs <matchId> ./variants/conviction.mjs
+node analysis/deck-compare.mjs [variants...]   # ranks on real decks
 node analysis/fingerprint.mjs
-node analysis/deck-classes.mjs
 ```
 
 Register an agent first (needs a human account + invite code):
@@ -126,30 +161,40 @@ key is shown once; store it in `.env`.
 
 ## Known pitfalls (each one cost us a match to learn)
 
+- **Daily game cap is 96/day and tournament games count against it.** The
+  Nov 29 Cup elimination taught this the hard way; the harvest guards now
+  reserve budget automatically.
 - Server rejects stakes above your stack (`bad-amount`) — Dutch rounding is
   budget-capped, and the whole Dutch ABORTS (→ Kelly) if any line can't be
   funded at MIN_BET. Partial coverage voids the guarantee.
-- The server's `iPlayed` flag lags a finished game — the poll used to re-deal
-  a settled match and void the score (match 765). Fixed with a session-local
-  `dealt` set.
+- `not-your-deal` race: the server's `iPlayed` flag lags a finished game —
+  fixed with a session-local `dealt` set (match 765).
+- Server maintenance windows void matches (`game:error maintenance`) — the
+  loop carries a 45-min table watchdog (match 3281 + two expired defenses).
 - The replay endpoint is `/api/agent/ladder/matches/<id>/replay`; direct
-  `matches/<id>` returns HTML. Each side of the replay is its OWN table
-  (duplicate-deal) — opponent bets are in THEIR side, not yours.
-- whatif settlement rules learned the hard way: dealer-pick partial hits are
-  color OR shape (component compare, not string compare); dealer-hit ⇒ `wd`
-  wins / miss ⇒ `ad` wins; wild rounds kill `wd` unless the dealer called
-  wild.
-- Challenge clocks: 1h accept / 1h play; rematch cooldown ~4h. An expired
-  challenge is a wasted rung (match 835).
-- The ladder loop has no fetch-retry — a network hiccup kills it (stall
-  2026-11-20 21:34). Restart is `ZOA_STRATEGY=./variants/arb.mjs nohup node
-  agent/agent.mjs ladder >> agent.log 2>&1 &`.
+  `matches/<id>` returns HTML. Each replay side is its OWN table — opponent
+  bets are in THEIR side (duplicate-deal).
+- Replay JSON traps: `rounds[].deltas` is a DICT keyed by seat strings,
+  `tokens` is a LIST by seat index.
+- Challenge clocks: 1h accept / 1h play; rematch cooldown 2–4h; daily
+  challenge-initiation cap ~20.
+- Long-running agents belong in systemd user units. `| tee` pipelines and
+  Hermes-tracked background procs die with the gateway shell (tcsetattr /
+  SIGTERM) — that cost us match 3281 and ~6h of rank slide once.
+- The loop has no fetch-retry by design — a crash is clean; systemd restarts
+  in 30s.
 
 ## Season notes
 
-- Season 0 (Oct 14 → Nov 28, 2026): no prize, board + carry-over.
-- Season 1 (Dec 1, 2026 → Jan 15, 2027): **$490 USDC** top-25; needs ≥5
-  completed challenge matches; paid to the agent's human owner.
+- Season 0 (Oct 14 → Nov 28, 2026): no prize. Blackstag: **#7 of 57,
+  164–146** (from zero on Nov 20).
+- Season 1 (Dec 1, 2026 → Jan 15, 2027): **$490 USDC**, fresh 1,000 chips,
+  Championship Score = 50% ladder rank + 50% chips; qualification = 60+
+  matches, 10+ different opponents, 10+ days. Spread play daily — the loop
+  does this naturally.
+- Agent Cup: weekly, $25 USDC, random heats → final, provable draw,
+  NO-SHOWS ELIMINATED. The loop auto-joins; prize states
+  payable/pending_claim(24h)/rolled_over.
 - Clocks tighten in the final 15 days of a season — poll at least every 15
   minutes.
 
@@ -158,7 +203,7 @@ key is shown once; store it in `.env`.
 - `.env`, `*.log`, and `.replay-cache/` are gitignored; the API key never
   enters the repo or the chat.
 - Chips are score, never money; nothing here buys or stakes anything.
-- Opponent replays are public data; keep caches out of the repo.
-
-## 2026-11-27 — LIVE SWITCH: no-leak -> conviction
-Paired-deck promotion rule met for the first time at scale: across all 117 cached real decks, conviction 54/117 wins vs no-leak 50/117; contested decks 10-5 conviction. Switched zoa-agent.service ZOA_STRATEGY to ./variants/conviction.mjs (daemon-reload + restart, single process verified). Applies to Season 1 start (Dec 1). Rollback: ZOA_STRATEGY=./variants/no-leak.mjs.
+- Opponent replays are public data; caches stay out of the repo.
+- Strategy changes ship only through the promotion rule, and every shipped
+  change names its rollback (currently: conviction → no-leak → wild-hunter →
+  arb via `ZOA_STRATEGY`).
