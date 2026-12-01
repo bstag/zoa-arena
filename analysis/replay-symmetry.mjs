@@ -3,6 +3,7 @@
    rotation, historical actions, and opponent score stay paired. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { challengers } from "./challengers.mjs";
 import { fileURLToPath } from "node:url";
 import { COLORS, SHAPES } from "../sim/engine.mjs";
 import { humanSeat, recordedActions, replayStrategy, verifiedMatches } from "./replay-round.mjs";
@@ -12,7 +13,8 @@ import * as jointKelly from "../variants/joint-kelly.mjs";
 import * as kellyFinish from "../variants/kelly-finish.mjs";
 
 const draws = 48;
-const strategies = { "dealer-cover": dealerCover, "two-card-floor": twoCardFloor, "joint-kelly": jointKelly, "kelly-finish": kellyFinish };
+const specs = process.argv.slice(3);
+const strategies = specs.length ? await challengers(specs) : { "dealer-cover": dealerCover, "two-card-floor": twoCardFloor, "joint-kelly": jointKelly, "kelly-finish": kellyFinish };
 const cache = process.argv[2] ?? fileURLToPath(new URL("../.replay-cache/", import.meta.url));
 
 function permutations(values) {
@@ -68,7 +70,7 @@ function transformSide(side, zones, label) {
 function checkStakes(g, bets) {
   let used = 0;
   for (const b of bets) {
-    if (!Number.isSafeInteger(b.amount) || b.amount < 5 || b.amount % 5) throw new Error("Invalid five-chip stake");
+    if (!Number.isSafeInteger(b.amount) || b.amount < 5) throw new Error("Stake must be an integer of at least five chips");
     used += b.amount;
   }
   if (used > g.players[g.you].tokens) throw new Error("Stake exceeds available chips");
@@ -104,8 +106,8 @@ function testMatch({ file, match, side, otherSide, opponent }) {
 function report(label, matches) {
   console.log(`\n${label}: ${matches.length} source matches, ${matches.length * draws} paired relabelings`);
   console.log("strategy vs reference   W/L/T   L->W/W->L   chip score higher/lower/tied   source groups better/worse/same   win-rate change (approx. 95% interval, pp)");
-  const comparisons = checked.map(([name]) => [name, "dealer-cover"]);
-  comparisons.push(["kelly-finish", "joint-kelly"]);
+  const comparisons = checked.map(([name]) => [name, checked[0][0]]);
+  if (!specs.length) comparisons.push(["kelly-finish", "joint-kelly"]);
   for (const [name, reference] of comparisons) {
     let wins = 0, losses = 0, ties = 0, gained = 0, conceded = 0;
     let higher = 0, lower = 0;

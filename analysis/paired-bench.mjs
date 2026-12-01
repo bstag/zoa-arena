@@ -14,10 +14,17 @@ import * as jointKelly from "../variants/joint-kelly.mjs";
 import * as utilityDealer from "../variants/utility-dealer.mjs";
 import * as twoCardFloor from "../variants/two-card-floor.mjs";
 import * as kellyFinish from "../variants/kelly-finish.mjs";
+import * as bridgeDealer from "../variants/bridge-dealer.mjs";
+import * as integerDealer from "../variants/integer-dealer.mjs";
+import * as targetEndgame from "../variants/target-endgame.mjs";
+import * as drawdownKelly from "../variants/drawdown-kelly.mjs";
+import * as lookaheadDealer from "../variants/lookahead-dealer.mjs";
 
 const strategies = { conviction, "dealer-log": dealer, "cover-floor": cover, "player-growth": player,
   "dealer-cover": combined, "portfolio-cover": portfolio, "half-risk-dealer": halfRisk,
-  "joint-kelly": jointKelly, "utility-dealer": utilityDealer, "two-card-floor": twoCardFloor, "kelly-finish": kellyFinish };
+  "joint-kelly": jointKelly, "utility-dealer": utilityDealer, "two-card-floor": twoCardFloor, "kelly-finish": kellyFinish,
+  "bridge-dealer": bridgeDealer, "integer-dealer": integerDealer, "target-endgame": targetEndgame,
+  "drawdown-kelly": drawdownKelly, "lookahead-dealer": lookaheadDealer };
 
 function outcome(ours, theirs) {
   if (ours === theirs) return "T";

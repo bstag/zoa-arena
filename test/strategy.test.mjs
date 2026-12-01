@@ -7,6 +7,10 @@ import { replayStrategy } from "../analysis/replay-round.mjs";
 import { bets as finalTwoBets } from "../variants/two-card-floor.mjs";
 import { bets as jointBets } from "../variants/joint-kelly.mjs";
 import { dealerPick as utilityPick } from "../variants/utility-dealer.mjs";
+import { dealerPick as bridgePick } from "../variants/bridge-dealer.mjs";
+import { dealerPick as integerPick } from "../variants/integer-dealer.mjs";
+import { dealerPick as cautiousPick } from "../variants/drawdown-kelly.mjs";
+import { settleDealer } from "../sim/engine.mjs";
 
 const exacts = COLORS.flatMap((color) => SHAPES.map((shape) => ({ color, shape })));
 const wild = { wild: true };
@@ -31,6 +35,25 @@ function position(exactCount, wildCount, tokens, dealerBet = exactDealer) {
     deckLeft: exactCount + wildCount, you: 0, players: [{ tokens }], dealerBet,
   };
 }
+
+test("calling the previously drawn blue lion can pay on all six remaining cards", () => {
+  const matchesOne = ({ color, shape }) => (color === "blue") !== (shape === "lion");
+  const g = { ...position(0, 0, 253), deckLeft: 6,
+    history: [...exacts.filter((c) => !matchesOne(c)), wild, wild, wild] };
+  assert.deepEqual(bridgePick(g), { zone: "x:blue:lion", amount: 250 });
+  const pick = integerPick(g);
+  assert.deepEqual(pick, { zone: "x:blue:lion", amount: 253 });
+  for (const card of exacts.filter(matchesOne)) assert.equal(settleDealer(pick, card), 506);
+});
+
+test("drawdown-sized opening wager meets its inverse-square moment bound", () => {
+  const g = position(16, 3, 250);
+  const pick = cautiousPick(g);
+  assert.ok(pick.amount >= 5 && pick.amount <= 250);
+  const outcomes = [...exacts, wild, wild, wild];
+  const moment = outcomes.reduce((sum, c) => sum + (250 / (250 + settleDealer(pick, c))) ** 2, 0);
+  assert.ok(moment <= 19 * (1 + 1e-12));
+});
 
 test("penultimate bets protect the final stack for both possible draw orders", () => {
   const g = { ...position(1, 1, 250), you: 0, dealerSeat: 1,

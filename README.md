@@ -207,6 +207,10 @@ node analysis/replay-symmetry.mjs .replay-cache
 
 #### Growing archive and opponent fingerprints
 
+See [Dealer calls and score-target experiments](analysis/dealer-and-target-results.md)
+for the December 1 card-selection tests, verified examples of calling a drawn
+card, opponent opening predictions, and commands for rerunning the comparisons.
+
 During live ladder polling the agent saves newly listed settled matches in
 the background. The existing fingerprint/watch job also fills missing recent
 replays. Its successful benchmark runs refresh

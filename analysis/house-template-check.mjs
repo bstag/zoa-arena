@@ -2,6 +2,7 @@
 // Only the current round's previously revealed cards enter its call mapping.
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
+import { challengers } from "./challengers.mjs";
 import { deckFromSeed } from "../sim/engine.mjs";
 import { playGame } from "../sim/simulate.mjs";
 import { remaining } from "../agent/strategy.mjs";
@@ -10,8 +11,14 @@ import * as dealerCover from "../variants/dealer-cover.mjs";
 import * as twoCard from "../variants/two-card-floor.mjs";
 import * as kelly from "../variants/joint-kelly.mjs";
 import * as hybrid from "../variants/kelly-finish.mjs";
+import * as conviction from "../variants/conviction.mjs";
 
-const strategies = { dealerCover, twoCard, kelly, hybrid };
+// Additional module paths select a paired challenger test against Joint Kelly.
+const options = process.argv.slice(4);
+const field = options.includes("--field");
+const specs = options.filter((v) => v !== "--field");
+const strategies = specs.length ? await challengers(specs) : { dealerCover, twoCard, kelly, hybrid };
+const baselineName = Object.keys(strategies)[0];
 const games = verifiedMatches(resolve(process.argv[2] ?? ".replay-cache"));
 const training = games.filter((g) => g.match.season.name === "Agent Season 0");
 const validation = games.filter((g) => g.match.season.name === "Agent Season 1");
@@ -103,17 +110,28 @@ for (const [name, strategy] of Object.entries(strategies)) {
 const count = Number(process.argv[3] ?? 4096);
 if (!Number.isSafeInteger(count) || count < 1) throw new Error("Deck count must be a positive integer");
 const stats = Object.fromEntries(Object.keys(strategies).map((s) => [s, { higher: 0, lower: 0, tied: 0, scores: [] }]));
+const opponents = field ? { conviction, "dealer-cover": dealerCover } : {};
+const headToHead = Object.fromEntries(Object.keys(strategies).map((s) => [
+  s, Object.fromEntries(Object.keys(opponents).map((o) => [o, [0, 0, 0]])),
+]));
 for (let i = 0; i < count; i++) {
-  const seed = `zoa-season0-template-stress-v1-${i}`;
+  const seed = field ? `zoa-field-check-v1-${i}` : `zoa-season0-template-stress-v1-${i}`;
   const house = schedule(seed, "stress");
+  const targets = Object.entries(opponents).map(([name, policy]) =>
+    [name, playGame(seed, policy, 4, 0, house).tokens]);
   let baseline;
   for (const [name, strategy] of Object.entries(strategies)) {
     const score = playGame(seed, strategy, 4, 0, house).tokens;
-    if (name === "dealerCover") baseline = score;
+    if (name === baselineName) baseline = score;
     const row = stats[name];
     row[score > baseline ? "higher" : score < baseline ? "lower" : "tied"]++;
     row.scores.push(score);
+    for (const [rival, target] of targets) headToHead[name][rival][1 - Math.sign(score - target)]++;
   }
 }
-console.log(`\n${count} fresh independent shuffles, sampled house schedules. Higher/lower/tied vs Dealer Cover, then median chips.`);
-for (const [name, row] of Object.entries(stats)) console.log(name, row.higher, row.lower, row.tied, median(row.scores));
+console.log(`\n${count} fresh independent shuffles, sampled house schedules. Higher/lower/tied vs ${baselineName}, then median and 10th percentile chips.`);
+for (const [name, row] of Object.entries(stats)) {
+  const sorted = row.scores.slice().sort((a, b) => a - b);
+  console.log(name, row.higher, row.lower, row.tied, median(row.scores), sorted[Math.floor(count / 10)]);
+  for (const [rival, record] of Object.entries(headToHead[name])) console.log(`  vs ${rival}: ${record.join("/")} W/T/L`);
+}
