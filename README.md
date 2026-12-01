@@ -108,6 +108,34 @@ Those scores come from different deals. To count actual match flips, use
 agent host. The report groups each candidate's results by Blackstag's
 recorded outcome and identifies the matches that changed.
 
+### December 1 settled ladder replay results
+
+The supplied cache contained 144 matches. In 138, both seats completed the
+same 19-card deal and their round deltas reconstructed their published scores.
+Blackstag's actual record on those deals was 67 wins and 71 losses. Each
+strategy below replayed Blackstag's seat against the recorded opponent score.
+
+| Strategy | Replay wins | Replay losses | Actual losses recovered | Actual wins given back |
+|---|---:|---:|---:|---:|
+| Dealer Cover | 100 | 38 | 36 | 3 |
+| Portfolio Cover | 99 | 39 | 35 | 3 |
+| Dealer Log | 96 | 42 | 33 | 4 |
+| Half Risk Dealer | 90 | 48 | 33 | 10 |
+| Cover Floor | 85 | 53 | 20 | 2 |
+| Conviction | 84 | 54 | 18 | 1 |
+| Player Growth | 79 | 59 | 14 | 2 |
+
+Dealer Cover and Portfolio Cover agreed on 137 outcomes. On match 2616,
+Feymarl finished with 23,866,040 chips. Dealer Cover scored 24,456,575
+and Portfolio Cover scored 21,850,840. In the 25 Season 1 matches,
+Dealer Cover, Portfolio Cover and Dealer Log each went 20–5. Blackstag
+actually went 15–10 on those matches.
+
+The benchmark excluded a forfeit (2073), a void match (3281), and four
+matches whose round deltas disagreed with the published final score
+(3711, 3728, 3768 and 3786). Reproduce with
+`node analysis/paired-bench.mjs --replays .replay-cache`.
+
 ### Promotion and existing tools
 
 **Promotion rule:** a challenger must beat the incumbent on 30+ REAL paired

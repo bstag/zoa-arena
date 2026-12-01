@@ -93,18 +93,38 @@ if (flag === "--replays" && dir) {
   const seen = new Set();
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
     const replay = JSON.parse(readFileSync(join(dir, file), "utf8"));
+    if (!replay.challenger || !replay.defender) continue;
     const sides = [replay.challenger, replay.defender];
     const side = sides.find((s) => s?.userId === 395);
     const opponent = sides.find((s) => s && s !== side)?.score;
-    if (side?.rounds?.length !== 19 || !Number.isFinite(opponent)) continue;
+    if (!side) continue;
+    if (sides.some((s) => s.rounds?.length !== 19 || !Number.isFinite(s.score))) {
+      console.warn(`Excluded ${file}: incomplete match`);
+      continue;
+    }
+    const deck = (rounds) => rounds.map(({ card }) => card.wild ? "wild" : `${card.color}/${card.shape}`).join(",");
+    if (deck(sides[0].rounds) !== deck(sides[1].rounds)) {
+      console.warn(`Excluded ${file}: different deals`);
+      continue;
+    }
     // Keep separate matches against different opponents on the same deal.
     const key = String(replay.match?.id ?? JSON.stringify([replay.challenger.userId, replay.defender.userId,
       side.rounds.map((r) => r.card.wild ? "wild" : [r.card.color, r.card.shape]), opponent, side.score]));
     if (seen.has(key)) continue;
-    const seat = humanSeat(side);
-    if (side.rounds.some((rd) => !rd.deltas)) throw new Error(`${file}: missing recorded deltas`);
-    const total = side.rounds.reduce((balance, rd) => balance + (rd.deltas[seat] ?? 0), 250);
-    if (total !== side.score) throw new Error(`${file}: round deltas reconstruct ${total}, recorded final score ${side.score}`);
+    const errors = [];
+    for (const player of sides) {
+      const seat = humanSeat(player);
+      if (player.rounds.some((rd) => !rd.deltas)) {
+        errors.push(`${player.name}: missing round deltas`);
+        continue;
+      }
+      const total = player.rounds.reduce((balance, rd) => balance + (rd.deltas[seat] ?? 0), 250);
+      if (total !== player.score) errors.push(`${player.name}: reconstructed ${total}, recorded ${player.score}`);
+    }
+    if (errors.length) {
+      console.warn(`Excluded ${file}: ${errors.join(", ")}`);
+      continue;
+    }
     seen.add(key);
     cases.push({ side, file, opponent });
   }
