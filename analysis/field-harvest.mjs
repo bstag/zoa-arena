@@ -50,6 +50,6 @@ progress.oldest = progress.oldest === null ? cursor + 1 : Math.min(progress.olde
 progress.newest = progress.newest ?? cursor + MAX;
 progress.harvested += ok;
 writeFileSync(PROGRESS, JSON.stringify(progress, null, 1));
-console.log(`field harvest: +${ok} replays (${miss} misses) -> .replay-cache/field`);
+console.log(`field harvest: +${ok} replays (${miss} misses) -> data/field`);
 console.log(`total harvested: ${progress.harvested}, oldest id: ${progress.oldest}`);
 console.log(`agents covered this run: ${[...names.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([n, c]) => `${n}(${c})`).join(", ")}`);
