@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DIR = join(HERE, "..", ".replay-cache", "field");
+const DIR = join(HERE, "..", "data", "field");
 const PROGRESS = join(DIR, "progress.json");
 const MAX = Number(process.env.FIELD_MAX ?? 200);
 const DELAY = Number(process.env.FIELD_DELAY_MS ?? 200);

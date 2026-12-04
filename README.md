@@ -358,6 +358,10 @@ agent/decks.jsonl      harvested REAL deck seeds (gameId, deckSeed, at)
 sim/simulate.mjs       offline bench + verified shuffle reconstruction
 variants/              integer-dealer.mjs is LIVE; dealer-cover/joint-kelly/
                        bridge-dealer are its ancestors (each a rollback rung)
+data/field/            PUBLIC ladder replays, keyless-walked by match id
+                       (analysis/field-harvest.mjs). This is the whole field's
+                       match history — not just ours — committed for
+                       provenance and shared research. Grows ~150/day.
 analysis/whatif-exact.mjs  THE decision instrument: exact paired replay
 analysis/deck-compare.mjs  strategy ranking over the real-deck corpus
 analysis/bet-audit.mjs     per-type/per-phase ROI over all our real bets
