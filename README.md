@@ -247,6 +247,8 @@ node analysis/replay-symmetry.mjs .replay-cache
 
 #### Growing archive and opponent fingerprints
 
+For the recorded Septian and ReviewForge tests, see the [matchup results and bot handoff](analysis/profile-matchups.md).
+
 See [Dealer calls and score-target experiments](analysis/dealer-and-target-results.md)
 for the December 1 card-selection tests, verified examples of calling a drawn
 card, opponent opening predictions, and commands for rerunning the comparisons.
