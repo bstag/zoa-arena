@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { normalizeReplayScores } from "../agent/replay-cache.mjs";
 import { playerWinners, settleDealer, settleWinningBet } from "../sim/engine.mjs";
 
 export function humanSeat(side) {
@@ -73,7 +74,7 @@ export function verifiedMatches(dir, warn = console.warn) {
   const cases = [];
   const seen = new Set();
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
-    const replay = JSON.parse(readFileSync(join(dir, file), "utf8"));
+    const replay = normalizeReplayScores(JSON.parse(readFileSync(join(dir, file), "utf8")));
     if (!replay.challenger || !replay.defender) continue;
     const sides = [replay.challenger, replay.defender];
     const side = sides.find((s) => s?.userId === 395);

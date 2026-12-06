@@ -13,6 +13,17 @@ export async function writeAtomic(path, contents) {
   }
 }
 
+// Older archives use numbers and the public replay endpoint also sends decimal strings.
+export function normalizeReplayScores(replay) {
+  for (const side of [replay?.challenger, replay?.defender]) {
+    if (typeof side?.score === "string" && /^\d+$/.test(side.score)) {
+      const score = Number(side.score);
+      if (Number.isSafeInteger(score)) side.score = score;
+    }
+  }
+  return replay;
+}
+
 function settled(replay, id) {
   if (String(replay?.match?.id) !== String(id) || !replay.challenger || !replay.defender) return false;
   if (replay.match.status === "void") return true;
@@ -25,7 +36,7 @@ export async function cachedReplay(dir, id, base, headers) {
   if (!/^\d+$/.test(String(id))) throw new Error("invalid replay ID");
   const path = join(dir, id + ".json");
   try {
-    const replay = JSON.parse(await readFile(path, "utf8"));
+    const replay = normalizeReplayScores(JSON.parse(await readFile(path, "utf8")));
     if (settled(replay, id)) return replay;
   } catch (e) {
     if (e.code !== "ENOENT" && !(e instanceof SyntaxError)) throw e;
@@ -34,7 +45,7 @@ export async function cachedReplay(dir, id, base, headers) {
     headers, signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const replay = await response.json();
+  const replay = normalizeReplayScores(await response.json());
   if (!settled(replay, id)) throw new Error("settled replay unavailable");
   await writeAtomic(path, JSON.stringify(replay));
   return replay;

@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { replayRecorder } from "../agent/replay-cache.mjs";
+import { profileGame } from "../analysis/profile-game.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "zoa-runner-test-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -71,7 +72,8 @@ test("replay collection retries incomplete data, deduplicates polls, and reuses 
   const errors = [];
   let calls = 0;
   const fetch = t.mock.method(globalThis, "fetch", async () => ({
-    ok: true, json: async () => (++calls === 1 ? { ...replay, defender: { rounds: [] } } : replay),
+    ok: true, json: async () => (++calls === 1 ? { ...replay, defender: { rounds: [] } }
+      : { ...replay, defender: { ...replay.defender, score: "125" } }),
   }));
   const recorder = () => replayRecorder(cache, "https://fixture.invalid", {}, (error) => errors.push(error));
   const collect = recorder();
@@ -82,4 +84,23 @@ test("replay collection retries incomplete data, deduplicates polls, and reuses 
   assert.deepEqual(JSON.parse(readFileSync(join(cache, "2010.json"), "utf8")), replay);
   await recorder()(matches);
   assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("profiles use each opening stack, the opponent's own seat and the match resolution time", () => {
+  const rounds = Array.from({ length: 19 }, (_, i) => ({
+    round: i + 1, dealerSeat: 2, bets: [], tokens: [250, 250], deltas: {},
+  }));
+  rounds[0] = { ...rounds[0], dealerSeat: 1, dealerBet: { amount: 100 }, tokens: [250, 450], deltas: { 1: 200 } };
+  rounds[1] = { ...rounds[1], bets: [{ seat: 1, zone: "wild", amount: 200 }], deltas: { 1: -200 } };
+  const replay = { match: { id: 42, status: "resolved", resolution: "score", resolvedAt: "2026-12-01T00:00:00Z", winnerId: 395 },
+    challenger: { userId: 395, humanSeat: 0, score: "250", rounds },
+    defender: { userId: 99, name: "Opponent", humanSeat: 1, score: "250", rounds } };
+  const { sample } = profileGame(replay);
+  assert.deepEqual(sample.dealerStakes, [100 / 250]);
+  assert.deepEqual(sample.betStakes, [200 / 450]);
+  assert.equal(sample.at, replay.match.resolvedAt);
+  assert.equal(sample.score, 250);
+  assert.equal(sample.won, false);
+  replay.defender.score = "";
+  assert.throws(() => profileGame(replay), /score mismatch/);
 });
