@@ -1,7 +1,7 @@
 {
- "oldest": 1572,
+ "oldest": 1423,
  "newest": 6403,
- "harvested": 4666,
+ "harvested": 4814,
  "failed": [
   {
    "id": 6394,
@@ -665,6 +665,10 @@
   },
   {
    "id": 1594,
+   "status": 403
+  },
+  {
+   "id": 1472,
    "status": 403
   }
  ]
