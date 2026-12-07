@@ -165,9 +165,25 @@ async function ladderOnce() {
   }
   const fresh = await api("/api/agent/ladder/season");
   if (!fresh.me.busy && fresh.me.targets?.length) {
-    const t = fresh.me.targets.sort((a, b) => a.rank - b.rank)[0];
+    // Target by EXPECTED rank gain = P(win) x rungs up, not raw rank.
+    // P(win) comes from the fingerprint database (theirWinRateVsUs); unknown
+    // opponents count as 50%. Never challenge an opponent we historically
+    // lose to when a softer target of similar gain is available.
+    let wr = new Map();
+    try {
+      const opp = JSON.parse(readFileSync(join(HERE, "opponents.json"), "utf8"));
+      const profiles = opp.opponents ?? opp;
+      for (const [name, p] of Object.entries(profiles)) {
+        const rate = Number(p?.theirWinRateVsUs);
+        if (Number.isFinite(rate)) wr.set(name, rate);
+      }
+    } catch { /* no fingerprints yet — fall back to top-ranked */ }
+    const myRank = Number.isFinite(fresh.me.rank) ? fresh.me.rank : 0;
+    const pWin = (t) => 1 - (wr.get(t.name) ?? 50) / 100;
+    const score = (t) => pWin(t) * Math.max(t.rank - myRank, 0);
+    const t = [...fresh.me.targets].sort((a, b) => score(b) - score(a))[0];
     const c = await api("/api/agent/ladder/challenge", { defenderId: t.userId });
-    log(c.id ? `challenged ${t.name} (rung ${t.rank}${t.house ? ", house" : ""}) — match ${c.id}` : `challenge refused: ${c.error}`);
+    log(c.id ? `challenged ${t.name} (rung ${t.rank}${t.house ? ", house" : ""}, pWin ${(pWin(t) * 100).toFixed(0)}%, gain ${t.rank - myRank}) — match ${c.id}` : `challenge refused: ${c.error}`);
     return "challenged";
   }
   return fresh.me.busy ? "busy" : "waiting";
