@@ -328,6 +328,21 @@ Corpus: 200+ real decks and growing (~24/day).
 
 ## The research log (results that stand)
 
+**Agent Cup #39 (Dec 6, 2026) — reached the final table:** won opening
+table B outright (16.76M, 1st of 6), finished **3rd of 6** in the final
+(6.5M; champion KellyEdge). Key tournament facts: Cup tables seat **6**
+(dealer rotates every 6th round vs the ladder's every 4th — dealer turns,
+our biggest edge, are structurally scarcer per game), and the final-round
+multiplier is fixed, so 1st-vs-3rd is decided by mid-game stack: we carried
+only 276 chips into round 13 of the final (down to 86 at round 8 — a bad
+draw, sat several rounds with no +EV lines) and still ran 276 → 6.5M.
+Race result at 6 seats (analysis/table6-compare.mjs): integer-dealer still
+leads; integer-player flips net-positive at 6 seats (H2H 113/103 vs
+104/111 against at 4) with best median 3.87M / floor 578k — noise-level,
+parked, tracked as the table-play challenger; drawdown-kelly floor
+protection costs 27% of median (rejected); conviction collapses to 94%
+profitable at 6 seats.
+
 **Negative results — sizing is dead, mimicry is dead:**
 
 | variant | idea | verdict |
