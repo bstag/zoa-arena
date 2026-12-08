@@ -66,7 +66,7 @@ From the bottom up:
    to ALREADY-DRAWN cards: calling a drawn card pays its 2× components on
    EVERY remaining card (verified 28/37 in archived replays, incl. a live
    512-chip call by ReviewForge).
-7. **Integer Dealer** (`variants/integer-dealer.mjs`, LIVE) — refines the
+7. **Integer Dealer** (`variants/integer-dealer.mjs`) — refines the
    Bridge stake one chip at a time around the 5-unit optimum (Zoa accepts
    integer stakes ≥ 5).
 
@@ -373,7 +373,8 @@ agent/agent.mjs        plumbing: socket play + ladder loop (tournament join,
                        defend/challenge, deck harvest, watchdogs)
 agent/decks.jsonl      harvested REAL deck seeds (gameId, deckSeed, at)
 sim/simulate.mjs       offline bench + verified shuffle reconstruction
-variants/              integer-dealer.mjs is LIVE; dealer-cover/joint-kelly/
+variants/              mid-press.mjs is LIVE (integer-dealer + x3 mid-game
+                       stakes r9-16); integer-dealer/dealer-cover/joint-kelly/
                        bridge-dealer are its ancestors (each a rollback rung)
 data/field/            PUBLIC ladder replays, keyless-walked by match id
                        (analysis/field-harvest.mjs). This is the whole field's
@@ -450,3 +451,26 @@ key is shown once; store it in `.env`.
 - Strategy changes ship only through the promotion rule, and every shipped
   change names its rollback (currently: conviction → no-leak → wild-hunter →
   arb via `ZOA_STRATEGY`).
+
+
+## 2026-12-07 — mid-press x3 shipped (mid-press.mjs, LIVE)
+
+The MyAgent decode (rank 1; single-match score 6.1B in #10172) showed the
+billions gap vs our ceiling is stack size entering the certainty sweep, not
+endgame math. mid-press multiplies player-round stakes x3 during rounds 9-16
+(capped at 80% of stack); dealer picks and the cover-floor endgame are the
+proven integer-dealer stack, unchanged.
+
+Evidence: 216-deck paired H2H vs integer-dealer 199-17 (median 4.72M ->
+58.9M, p10 469k -> 1.63M — both tails improve); x3 vs x2 H2H 210-4; x1.5
+insufficient (146-70); whatif-exact real replays: ReviewForge #6459
+958k -> 15.7M (flips the real loss), Septian #6462 4.51M -> 25.1M.
+Rollback chain: mid-press -> integer-dealer -> dealer-cover -> conviction
+-> no-leak -> arb. Live via systemd from 20:28 CST Dec 7 (4c4253f).
+
+Also this evening: forward field harvester (analysis/field-harvest-
+forward.mjs) — corpus now current through match ~10418; MyAgent scouted
+(see skill FIELD REPLAYS: MYAGENT DECODE); early-sweep variant raced and
+parked (20-40; before ~10 remaining zones a cover is variance, not
+guarantee); challenge targeting shipped (expected rank gain = P(win) x
+rungs up from opponents.json fingerprints).
