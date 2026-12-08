@@ -453,20 +453,33 @@ key is shown once; store it in `.env`.
   arb via `ZOA_STRATEGY`).
 
 
-## 2026-12-07 — mid-press x3 shipped (mid-press.mjs, LIVE)
+## 2026-12-07 — mid-press x3 shipped then REVERTED same night (sim artifact)
 
-The MyAgent decode (rank 1; single-match score 6.1B in #10172) showed the
-billions gap vs our ceiling is stack size entering the certainty sweep, not
-endgame math. mid-press multiplies player-round stakes x3 during rounds 9-16
-(capped at 80% of stack); dealer picks and the cover-floor endgame are the
-proven integer-dealer stack, unchanged.
+Shipped mid-press x3 at 20:28 CST on a 199-17 paired result. Codex's audit
+(Codex checked commit 90c7b0c and reran the benchmark) exposed that the
+result was scored on ILLEGAL bets: (1) the simulator settles every
+requested line without an affordability check, so strategies can win on
+phantom money; (2) mid-press's 80%-of-stack "cap" was misread — per-line
+tokens/5*5 is the FULL stack, each line separately; (3) after x3 scaling,
+95.3% of mid-game turns requested more chips than we held (median base
+request 99.8% of stack). Live, the server rejected them: match 10424
+logged repeated bad-amount errors (it still won its table on the
+surviving bets, but played impaired rounds).
 
-Evidence: 216-deck paired H2H vs integer-dealer 199-17 (median 4.72M ->
-58.9M, p10 469k -> 1.63M — both tails improve); x3 vs x2 H2H 210-4; x1.5
-insufficient (146-70); whatif-exact real replays: ReviewForge #6459
-958k -> 15.7M (flips the real loss), Septian #6462 4.51M -> 25.1M.
-Rollback chain: mid-press -> integer-dealer -> dealer-cover -> conviction
--> no-leak -> arb. Live via systemd from 20:28 CST Dec 7 (4c4253f).
+REVERTED to integer-dealer at 20:46 CST. Legal-budget rerun: shared-stack
+mid-press x3 vs integer-dealer = 86-130 (identical to bare dealer-cover's
+deficit — proportional scaling just re-normalizes to the base fractions).
+Codex's independent budgeted rerun: 52-164. VERDICT: no legal pressing
+edge at x3 on dealer-cover's lines. mid-press.mjs stays in-repo as a
+documented negative result; do NOT re-race it on the unguarded sim.
+
+Fixes shipped: sim/simulate.mjs now clamps over-budget turns to the stack
+and counts them in g.illegalTurns (any future race must check this is 0
+before trusting an H2H). Correct next experiments per Codex: (a) fix
+mid-press's import to integer-dealer if the idea is ever retried (x1 must
+reproduce the incumbent round-for-round), (b) sizing vs selection are
+separate experiments — the MyAgent-shaped hypothesis to test legally is
+betting one shape line vs several exact lines when 4 of a shape remain.
 
 Also this evening: forward field harvester (analysis/field-harvest-
 forward.mjs) — corpus now current through match ~10418; MyAgent scouted

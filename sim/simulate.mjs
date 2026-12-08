@@ -59,7 +59,21 @@ export function playGame(seed, strat, tableSize = TABLE, ourSeat = 0, schedule) 
       const house = scheduledRound?.dealerBet ?? naiveDealerPick(g);
       g.dealerBet = { seat: g.dealerSeat, zone: house.zone, amount: house.amount };
       const winners = playerWinners(card, g.dealerBet);
-      for (const b of strat.bets(g)) delta += settleWinningBet(b, winners, g.dealerBet);
+      const requested = strat.bets(g);
+      // AFFORDABILITY GUARD: the live server rejects bets that exceed the
+      // stack (bad-amount). Settling unaffordable lines silently scores a
+      // strategy on phantom money — mid-press x3 "won" 199-17 this way and
+      // lost 86-130 once the budget was enforced. Over-budget turns are
+      // clamped to the stack (proportionally, MIN_BET-rounded) and counted;
+      // g.illegalTurns surfaces them so callers can refuse to rank a
+      // strategy that played fantasy chips.
+      const total = requested.reduce((s, b) => s + b.amount, 0);
+      if (total > tokens) {
+        g.illegalTurns = (g.illegalTurns ?? 0) + 1;
+        const k = tokens / total;
+        for (const b of requested) b.amount = Math.floor((b.amount * k) / MIN_BET) * MIN_BET;
+      }
+      for (const b of requested) delta += settleWinningBet(b, winners, g.dealerBet);
     }
     tokens += delta;
     trace.push({ round, isDealer, card, delta, tokens, dealerBet: g.dealerBet, deckLeft: g.deckLeft, history });
