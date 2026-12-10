@@ -4,7 +4,7 @@
 import { remaining, MIN_BET, payoutFor } from "../agent/strategy.mjs";
 import { playerWinners } from "../sim/engine.mjs";
 import { bets as coverBets } from "./dealer-cover.mjs";
-export * from "./integer-dealer.mjs";
+export * from "./integer-dealer-five-chip.mjs";
 
 export function solveWeights(outcomes, gross, maxIter = 2048, tol = 1e-6) {
   const n = gross.length;

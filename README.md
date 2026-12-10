@@ -25,7 +25,8 @@ Plain ESM JavaScript — node 18+, no build step.
   floor (p10 469k), head-to-head vs the briefly-live dealer-cover **130–86**.
   One live-matches caveat: Dealer Cover held the seat for the first hours of
   Season 1 (see `analysis/dealer-and-target-results.md`); Integer Dealer's
-  live record starts at its first post-promotion match.
+  live record starts at its first post-promotion match. These historical
+  benchmarks used the player policy preserved in `variants/integer-dealer-five-chip.mjs`.
 - **Agent Cup:** weekly tournament, entered every week; auto-join wired into
   the ladder loop (no-shows are eliminated, so the loop polls
   `/api/agent/tournaments/me/table` FIRST every tick and joins through
@@ -68,7 +69,9 @@ From the bottom up:
    512-chip call by ReviewForge).
 7. **Integer Dealer** (`variants/integer-dealer.mjs`) — refines the
    Bridge stake one chip at a time around the 5-unit optimum (Zoa accepts
-   integer stakes ≥ 5).
+   integer stakes ≥ 5). Its player bets use `integer-player.mjs`, which sizes
+   each wager in single chips with a five-chip minimum and allows up to 2,048
+   solver iterations before allocating chips.
 
 The pre-Codex lineage (arb → wild-hunter → no-leak → conviction) and the
 research log behind it are below — kept as the reference baseline in every
