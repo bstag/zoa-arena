@@ -69,9 +69,13 @@ From the bottom up:
    512-chip call by ReviewForge).
 7. **Integer Dealer** (`variants/integer-dealer.mjs`) — refines the
    Bridge stake one chip at a time around the 5-unit optimum (Zoa accepts
-   integer stakes ≥ 5). Its player bets use `integer-player.mjs`, which sizes
-   each wager in single chips with a five-chip minimum and allows up to 2,048
-   solver iterations before allocating chips.
+   integer stakes ≥ 5), caps dealer stakes at `stack - 5` before the final card
+   when a miss is possible so a miss cannot lock out the stack, and steps up
+   within `1e-4` nats of peak log growth when `P(win) > 0.5` for duplicate-deal
+   1v1 edge. Its player bets use `integer-player.mjs`, which sizes each wager
+   in single chips with a five-chip minimum, allows up to 2,048 solver
+   iterations, skips sub-five-chip speculative round-ups, and guards against
+   dropping below the five-chip minimum before the final card.
 
 The pre-Codex lineage (arb → wild-hunter → no-leak → conviction) and the
 research log behind it are below — kept as the reference baseline in every

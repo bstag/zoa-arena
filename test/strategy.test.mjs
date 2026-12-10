@@ -67,6 +67,27 @@ test("integer dealer funds a mid-deck cover with single-chip player stakes", () 
   assert.deepEqual(integerBets(position(1, 0, 4)), []);
 });
 
+test("integer dealer skips sub-MIN_BET speculative solo fliers and avoids MIN_BET lockouts", () => {
+  // Round 4 (16 cards left, 3 wilds left, stack 157): continuous Kelly on wild is ~$3.93 < $5.
+  assert.deepEqual(integerBets(position(13, 3, 157)), []);
+  // Tiny stack with multiple cards left (Match 11569 R15: stack 8, 5 cards left):
+  // never risk dropping below MIN_BET (5) on any possible draw.
+  const tiny = position(4, 1, 8);
+  const lines = integerBets(tiny);
+  for (const card of [...exacts.slice(0, 4), wild]) {
+    const winners = playerWinners(card, tiny.dealerBet);
+    const end = 8 + lines.reduce((net, b) => net + settleWinningBet(b, winners, tiny.dealerBet), 0);
+    assert.ok(end >= 5, `expected survival >= 5, got ${end}`);
+  }
+  // Dealer lockout guard: with 10 chips and a possible miss before the final card, cap at 5.
+  const dealerTiny = position(6, 1, 10);
+  const dPick = integerPick(dealerTiny);
+  assert.ok(dPick.amount >= 5 && dPick.amount <= 5);
+  // Duplicate-deal micro-nudge on R1 (stack 250): steps from exact Kelly $93 to $94 (<= 1e-4 nat loss).
+  const r1 = integerPick(position(16, 3, 250));
+  assert.deepEqual(r1, { zone: "x:blue:lion", amount: 94 });
+});
+
 test("drawdown-sized opening wager meets its inverse-square moment bound", () => {
   const g = position(16, 3, 250);
   const pick = cautiousPick(g);

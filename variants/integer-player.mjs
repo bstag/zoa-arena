@@ -27,26 +27,29 @@ function solveOnSupport(outcomes, gross, active) {
   return weights;
 }
 
-function evalPortfolio(outcomes, gross, amounts, stack) {
+function evalPortfolio(outcomes, gross, amounts, stack, minSurvive = 1) {
   let score = 0;
   for (const { probability, assets } of outcomes) {
     let w = 0;
     for (const j of assets) w += amounts[j] * gross[j];
-    if (w <= 0) return -Infinity;
+    if (w < minSurvive) return -Infinity;
     score += probability * Math.log(w / stack);
   }
   return score;
 }
 
-function optimizeInteger(outcomes, gross, weights, stack) {
+function optimizeInteger(outcomes, gross, weights, stack, minSurvive = 1) {
   const n = gross.length;
-  // Prune zones whose continuous allocation is below half a minimum bet and
-  // re-solve on the surviving support so remaining zones absorb the freed mass.
+  // On speculative rounds (holding meaningful cash rather than a full cover),
+  // do not round sub-MIN_BET Kelly stakes up to MIN_BET: an over-Kelly $5 flier
+  // misses ~80% of the time and drops close duplicate-deal matches.
+  const isSpeculative = weights[0] > 0.05;
+  const pruneCutoff = isSpeculative ? MIN_BET : MIN_BET / 2;
   const active = new Uint8Array(n);
   active[0] = 1; // cash is always allowed
   let pruned = false;
   for (let j = 1; j < n; j++) {
-    if (weights[j] * stack >= MIN_BET / 2) active[j] = 1;
+    if (weights[j] * stack >= pruneCutoff) active[j] = 1;
     else if (weights[j] > 1e-9) pruned = true;
   }
   const w = pruned ? solveOnSupport(outcomes, gross, active) : weights;
@@ -75,11 +78,13 @@ function optimizeInteger(outcomes, gross, weights, stack) {
     }
   };
 
-  // Allocate remaining chips: +1 to cash/active zone, or +MIN_BET to activate a zone.
+  // Allocate remaining chips: +1 to cash/active zone, or +MIN_BET to activate a zone
+  // on cover rounds. Never activate sub-MIN_BET zones on speculative rounds.
   while (used < stack) {
     const rem = stack - used;
     let bestJ = 0, bestAdd = 1, bestGain = -Infinity;
     for (let j = 0; j < n; j++) {
+      if (isSpeculative && j > 0 && amounts[j] < MIN_BET) continue;
       const add = (j === 0 || amounts[j] >= MIN_BET) ? 1 : MIN_BET;
       if (add > rem) continue;
       let gain = 0;
@@ -113,7 +118,7 @@ function optimizeInteger(outcomes, gross, weights, stack) {
         let dl = 0, ok = true;
         for (let i = 0; i < outcomes.length; i++) {
           if (outcomes[i].assets.includes(j)) {
-            if (wealth[i] <= gross[j]) { ok = false; break; }
+            if (wealth[i] - gross[j] < minSurvive) { ok = false; break; }
             dl -= outcomes[i].probability * Math.log1p(-gross[j] / wealth[i]);
           }
         }
@@ -141,7 +146,7 @@ function optimizeInteger(outcomes, gross, weights, stack) {
           const hasT = outcomes[i].assets.includes(to);
           if (!hasF && !hasT) continue;
           const dw = (hasT ? gross[to] : 0) - (hasF ? gross[from] : 0);
-          if (wealth[i] + dw <= 0) { ok = false; break; }
+          if (wealth[i] + dw < minSurvive) { ok = false; break; }
           delta += outcomes[i].probability * Math.log1p(dw / wealth[i]);
         }
         if (ok && delta > bestGain) {
@@ -161,21 +166,48 @@ function optimizeInteger(outcomes, gross, weights, stack) {
 export function bets(g) {
   const stack = g.players[g.you].tokens;
   if (stack < MIN_BET) return [];
+  // Before the final card, dropping below MIN_BET locks the stack out of all
+  // remaining rounds; require every outcome to survive with at least MIN_BET.
+  const minSurvive = g.deckLeft > 1 ? MIN_BET : 1;
   const { zones, gross, index, outcomes } = buildMarket(g);
   const weights = solveWeights(outcomes, gross);
-  const amounts = optimizeInteger(outcomes, gross, weights, stack);
-  const candScore = evalPortfolio(outcomes, gross, amounts, stack);
+  const isSpeculative = weights[0] > 0.05;
+  let amounts = optimizeInteger(outcomes, gross, weights, stack, minSurvive);
+  let candScore = evalPortfolio(outcomes, gross, amounts, stack, minSurvive);
 
-  // Guard: never do worse on expected log growth than the 5-chip converged grid or cash.
+  // If a tiny stack cannot keep every outcome >= MIN_BET with the raw allocation,
+  // scale bets proportionally so remaining cash guarantees survival, or sit.
+  if (!Number.isFinite(candScore) && minSurvive > 1) {
+    const maxSpend = stack - minSurvive;
+    const spent = stack - amounts[0];
+    if (maxSpend >= MIN_BET && spent > maxSpend) {
+      const scaled = new Array(zones.length).fill(0);
+      let sUsed = 0;
+      for (let j = 1; j < zones.length; j++) {
+        const a = Math.floor(amounts[j] * maxSpend / spent);
+        if (a >= MIN_BET) { scaled[j] = a; sUsed += a; }
+      }
+      scaled[0] = stack - sUsed;
+      amounts = scaled;
+      candScore = evalPortfolio(outcomes, gross, amounts, stack, minSurvive);
+    }
+  }
+
+  // Guard: never do worse on expected log growth than a valid 5-chip converged
+  // grid or cash (without re-introducing sub-MIN_BET speculative round-ups).
   const base = fiveChipBets(g);
   const baseAmounts = new Array(zones.length).fill(0);
-  let baseUsed = 0;
+  let baseUsed = 0, baseHasSubMin = false;
   for (const b of base) {
     const j = index.get(b.zone);
-    if (j != null) { baseAmounts[j] += b.amount; baseUsed += b.amount; }
+    if (j != null) {
+      baseAmounts[j] += b.amount;
+      baseUsed += b.amount;
+      if (isSpeculative && weights[j] * stack < MIN_BET) baseHasSubMin = true;
+    }
   }
   baseAmounts[0] = stack - baseUsed;
-  const baseScore = evalPortfolio(outcomes, gross, baseAmounts, stack);
+  const baseScore = baseHasSubMin ? -Infinity : evalPortfolio(outcomes, gross, baseAmounts, stack, minSurvive);
 
   if (Math.max(candScore, baseScore) <= 1e-12) return [];
   if (baseScore >= candScore - 1e-12) return base;
