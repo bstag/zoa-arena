@@ -9,7 +9,7 @@ const decks = readFileSync(new URL("../agent/decks.jsonl", import.meta.url), "ut
   .split("\n").filter(Boolean).map(JSON.parse);
 const strategies = {
   "integer-dealer": await import("../variants/integer-dealer.mjs"),
-  "integer-player": await import("../variants/integer-player.mjs"),
+  "five-chip-player": await import("../variants/integer-dealer-five-chip.mjs"),
   "drawdown-kelly": await import("../variants/drawdown-kelly.mjs"),
   "conviction": await import("../variants/conviction.mjs"),
 };
@@ -23,11 +23,11 @@ for (const [name, mod] of Object.entries(strategies)) {
   const profitable = (100 * s.filter((x) => x >= 250).length / s.length).toFixed(1);
   console.log(`${name.padEnd(15)} median ${median.toLocaleString().padStart(12)}  p10 ${p10.toLocaleString().padStart(10)}  profitable ${profitable}%`);
 }
-// head-to-head vs live integer-dealer
-const base = scores["integer-dealer"];
+// Compare against the historical five-chip player on the same decks.
+const base = scores["five-chip-player"];
 for (const [name, s] of Object.entries(scores)) {
-  if (name === "integer-dealer") continue;
+  if (name === "five-chip-player") continue;
   const hi = s.filter((x, i) => x > base[i]).length;
   const lo = s.filter((x, i) => x < base[i]).length;
-  console.log(`H2H vs integer-dealer: ${name} higher ${hi}, lower ${lo}`);
+  console.log(`H2H vs five-chip-player: ${name} higher ${hi}, lower ${lo}`);
 }

@@ -8,7 +8,7 @@ import { bets as finalTwoBets } from "../variants/two-card-floor.mjs";
 import { bets as jointBets } from "../variants/joint-kelly.mjs";
 import { dealerPick as utilityPick } from "../variants/utility-dealer.mjs";
 import { dealerPick as bridgePick } from "../variants/bridge-dealer.mjs";
-import { dealerPick as integerPick } from "../variants/integer-dealer.mjs";
+import { bets as integerBets, dealerPick as integerPick } from "../variants/integer-dealer.mjs";
 import { dealerPick as cautiousPick } from "../variants/drawdown-kelly.mjs";
 import { settleDealer } from "../sim/engine.mjs";
 
@@ -44,6 +44,27 @@ test("calling the previously drawn blue lion can pay on all six remaining cards"
   const pick = integerPick(g);
   assert.deepEqual(pick, { zone: "x:blue:lion", amount: 253 });
   for (const card of exacts.filter(matchesOne)) assert.equal(settleDealer(pick, card), 506);
+});
+
+test("integer dealer funds a mid-deck cover with single-chip player stakes", () => {
+  // Match 11114, round 10. The old five-chip policy held 28 of 133 chips.
+  const history = [
+    { color: "red", shape: "man" }, { color: "red", shape: "ox" }, wild,
+    { color: "yellow", shape: "eagle" }, { color: "yellow", shape: "man" },
+    { color: "red", shape: "eagle" }, { color: "green", shape: "lion" },
+    { color: "blue", shape: "lion" }, { color: "yellow", shape: "ox" },
+  ];
+  const g = { history, deckLeft: 10, round: 10, you: 0, players: [{ tokens: 133 }],
+    dealerBet: { zone: "x:blue:man" } };
+  const lines = integerBets(g);
+  assert.equal(lines.reduce((sum, b) => sum + b.amount, 0), 133);
+  assert.ok(lines.every((b) => Number.isSafeInteger(b.amount) && b.amount >= 5));
+  const cards = [...exacts.filter(c => !history.some(h => h.color === c.color && h.shape === c.shape)), wild];
+  for (const card of cards) {
+    const winners = playerWinners(card, g.dealerBet);
+    assert.ok(lines.reduce((net, b) => net + settleWinningBet(b, winners, g.dealerBet), 0) >= 0);
+  }
+  assert.deepEqual(integerBets(position(1, 0, 4)), []);
 });
 
 test("drawdown-sized opening wager meets its inverse-square moment bound", () => {
