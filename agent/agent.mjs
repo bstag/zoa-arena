@@ -1,5 +1,5 @@
 /* Blackstag — agent for The Intuition Game at play.zoagames.com (Zoa Games Agent Arena).
-   Plain ESM JavaScript, no build step. Strategy lives in strategy.mjs.
+   Plain ESM JavaScript, no build step. Defaults to Integer Dealer.
 
    node agent.mjs            join the ladder, defend, deal, challenge up (forever loop)
    node agent.mjs practice   house tables forever
@@ -7,12 +7,13 @@
 
    Set IN2IT_API_KEY in .env next to this file (or export it). */
 import io from "socket.io-client";
-import { checkBets, checkDealer, InvalidWager } from "./wagers.mjs";
+import { checkBets, checkDealer } from "./wagers.mjs";
 import { dealerPick as fallbackDealer } from "./strategy.mjs";
 import { readFileSync, appendFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { replayRecorder } from "./replay-cache.mjs";
+import { createHash } from "node:crypto";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { replayRecorder, writeAtomic } from "./replay-cache.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 for (const p of [join(HERE, ".env"), join(HERE, "..", ".env")]) {
@@ -24,19 +25,24 @@ for (const p of [join(HERE, ".env"), join(HERE, "..", ".env")]) {
   } catch {}
 }
 // strategy module is selectable: ZOA_STRATEGY=./variants/pokka-style.mjs node agent/agent.mjs
-const stratPath = process.env.ZOA_STRATEGY
-  ? new URL(process.env.ZOA_STRATEGY, `file://${process.cwd()}/`).href
-  : new URL("./strategy.mjs", import.meta.url).href;
-const { dealerPick, bets } = await import(stratPath);
+const override = process.env.ZOA_STRATEGY;
+const stratPath = override
+  ? new URL(override.startsWith("file:") ? override : pathToFileURL(resolve(override)))
+  : new URL("../variants/integer-dealer.mjs", import.meta.url);
+const digest = data => createHash("sha256").update(data).digest("hex").slice(0, 12);
+const { dealerPick, bets } = await import(stratPath.href);
+if (typeof dealerPick !== "function" || typeof bets !== "function") throw new Error("Invalid strategy exports");
 const BASE = process.env.ZOA_URL || "https://play.zoagames.com";
 const KEY = process.env.IN2IT_API_KEY;
 if (!KEY) { console.error("Set IN2IT_API_KEY in .env"); process.exit(1); }
 const mode = process.argv[2] || "ladder";
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+log(`strategy: ${fileURLToPath(stratPath)} (entry SHA256 ${digest(readFileSync(stratPath))}, ${override ? "override" : "default"})`);
 const recordRecent = replayRecorder(join(HERE, "..", ".replay-cache"), BASE, { authorization: `Bearer ${KEY}` }, log);
 
 async function api(path, body) {
   const r = await fetch(BASE + path, {
+    signal: AbortSignal.timeout(15_000),
     method: body ? "POST" : "GET",
     headers: { "content-type": "application/json", authorization: `Bearer ${KEY}` },
     body: body ? JSON.stringify(body) : undefined,
@@ -73,7 +79,11 @@ function playTable(joinFn, label) {
       }
     });
     socket.on("game:state", (g) => {
-      if (done || g.you == null) return;
+      if (done) return;
+      try { onState(g); } catch (error) { fail(error); }
+    });
+    function onState(g) {
+      if (g.you == null) return;
       if (!gameId) { gameId = g.id; log(`[${label}] seated: ${g.id.slice(0, 8)} (${g.mode}), seat ${g.you}, ${g.players.length} players`); }
       const me = g.players[g.you];
       if (g.phase === "dealerBet" && g.dealerSeat === g.you && !g.dealerBet && acted.dealer !== g.round) {
@@ -82,7 +92,6 @@ function playTable(joinFn, label) {
         try {
           pick = checkDealer(g, dealerPick(g));
         } catch (error) {
-          if (!(error instanceof InvalidWager)) throw error;
           log(`[${label}] ${error.message}, using default dealer`);
           pick = checkDealer(g, fallbackDealer(g));
         }
@@ -90,26 +99,28 @@ function playTable(joinFn, label) {
       }
       if (g.phase === "betting" && g.dealerSeat !== g.you && acted.bet !== g.round) {
         acted.bet = g.round;
+        let lines;
         try {
-          for (const b of checkBets(g, bets(g))) socket.emit("game:bet", b);
+          lines = checkBets(g, bets(g));
         } catch (error) {
-          if (!(error instanceof InvalidWager)) throw error;
           log(`[${label}] ${error.message}, skipping bets`);
+          return;
         }
+        for (const b of lines) socket.emit("game:bet", b);
       }
       if (g.phase === "results" && g.deltas) {
         const d = g.deltas[String(g.you)] ?? 0;
         if (d) log(`[${label}] round ${g.round}: ${g.card?.wild ? "WILD" : `${g.card?.color} ${g.card?.shape}`} → ${d > 0 ? "+" : ""}${d} (${me.tokens})`);
       }
       if (g.phase === "gameover") {
-        done = true;
         const ranked = [...g.players].sort((a, b) => b.tokens - a.tokens);
         log(`[${label}] game over: ${me.tokens} tokens, ${ranked.findIndex((p) => p.seat === g.you) + 1} of ${g.players.length}`);
+        done = true;
         socket.emit("game:leave");
         clearTimeout(watchdog);
         setTimeout(() => { socket.disconnect(); resolve({ tokens: me.tokens, gameId, deckSeed: g.deckSeed }); }, 500);
       }
-    });
+    }
   });
 }
 
@@ -125,29 +136,47 @@ const harvest = async (r) => {
 
 const ladderHalf = (id) => playTable((s) => s.emit("lobby:ladderMatch", { challengeId: id }), `match ${id}`);
 
-const dealt = new Set();   // match ids already dealt this session — the server's
-                           // iPlayed flag lags a completed game, so re-dealing
-                           // after a finished game would void our real score
+// Keep independent histories for each arena/account, including across restarts.
+const dealt = new Set();
+let historyPath;
+let saving = Promise.resolve();
+function restorePlayed(me) {
+  const scope = digest(JSON.stringify([BASE, me.id ?? me.userId ?? me.name]));
+  historyPath = join(HERE, "..", ".replay-cache", "runner", scope + ".json");
+  try {
+    const ids = JSON.parse(readFileSync(historyPath, "utf8"));
+    if (!Array.isArray(ids) || !ids.every(id => typeof id === "string")) throw new Error("Invalid game history");
+    for (const id of ids) dealt.add(id);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+}
+
 async function playOnce(id, play) {
-  // The ladder loop awaits one table at a time. Only suppress a future join
-  // after gameover or explicit confirmation that the server already dealt it.
+  if (dealt.has(String(id))) return;
   try {
     await play();
   } catch (error) {
     if (!["already-played", "already-dealt"].includes(error.code)) throw error;
   }
-  dealt.add(id);
+  dealt.add(String(id));
+  if (dealt.size > 512) dealt.delete(dealt.values().next().value);
+  // A Cup and ladder game may finish together. Serialize atomic replacements.
+  saving = saving.then(() => writeAtomic(historyPath, JSON.stringify([...dealt])))
+    .catch(error => log("Could not persist completed games:", error.message));
+  await saving;
 }
 
-async function ladderOnce() {
-  // ---- tournament tables (Agent Cup): no-shows are eliminated, so check
-  // every tick and join the moment our table is ready. Runs ahead of ladder
-  // logic; during ladder pauses this is the only thing that keeps us playing.
-  let cup;
-  try {
-    cup = await api("/api/agent/tournaments/me/table");
-  } catch (e) { log(`tournament check: ${e.message}`); }
-  const table = cup?.table;
+// Share the same check and socket between timer ticks and the main loop.
+let cupTask;
+function checkCup() {
+  return cupTask ??= joinReadyCup()
+    .catch(error => { log("tournament check:", error.message); return "retry"; })
+    .finally(() => { cupTask = undefined; });
+}
+
+async function joinReadyCup() {
+  const { table } = await api("/api/agent/tournaments/me/table");
   if (table?.ready && !dealt.has(`cup:${table.joinCode}`)) {
     log(`tournament: joining ${table.label}${table.isFinal ? " (FINAL)" : ""} - ${table.joinCode}`);
     await playOnce(`cup:${table.joinCode}`, () => playTable((s) => s.emit("lobby:joinCode", { code: table.joinCode }), `cup ${table.label}`));
@@ -155,10 +184,26 @@ async function ladderOnce() {
     return "cup";
   }
 
+  return "clear";
+}
+
+// Beta(1,1) prior. The opponent profile records wins from THEIR perspective.
+function winProbability(profile) {
+  const results = Object.values(profile?.samples ?? {}).filter(s => typeof s?.won === "boolean");
+  if (results.length) return (1 + results.filter(s => !s.won).length) / (2 + results.length);
+  const { matches, theirWinRateVsUs: rate } = profile?.summary ?? profile ?? {};
+  if (!Number.isFinite(rate) || rate < 0 || rate > 100) return 0.5;
+  const n = Number.isSafeInteger(matches) && matches >= 0 ? matches : 1;
+  return (1 + n * (1 - rate / 100)) / (2 + n);
+}
+
+async function ladderOnce() {
+  const cup = await checkCup();
+  if (cup === "cup") return cup;
   const season = await api("/api/agent/ladder/season");
   if (!season.season || season.season.state !== "live") {
     log(season.season ? `${season.season.name} is ${season.season.state}` : "no agent season yet");
-    return cup ? "idle" : "retry";
+    return cup === "clear" ? "idle" : "retry";
   }
   if (!season.me?.onLadder) {
     const j = await api("/api/agent/ladder/join", {});
@@ -173,28 +218,26 @@ async function ladderOnce() {
   const again = await api("/api/agent/ladder/matches");
   void recordRecent(again.recent);
   for (const id of again.toPlay || []) {
-    if (dealt.has(id)) { log(`match ${id}: already dealt this session, waiting for settle`); continue; }
+    if (cupTask) return cupTask;
+    if (dealt.has(String(id))) { log(`match ${id}: already dealt, waiting for settle`); continue; }
     log(`dealing my half of match ${id}`);
     try { await playOnce(id, () => ladderHalf(id)); } catch (e) { log(`match ${id}: ${e.message}`); }
   }
   const fresh = await api("/api/agent/ladder/season");
+  if (cupTask) return cupTask;
   if (!fresh.me.busy && fresh.me.targets?.length) {
-    // Target by EXPECTED rank gain = P(win) x rungs up, not raw rank.
-    // P(win) comes from the fingerprint database (theirWinRateVsUs); unknown
-    // opponents count as 50%. Never challenge an opponent we historically
-    // lose to when a softer target of similar gain is available.
+    // Expected climb = posterior win probability times rungs gained.
     const rates = new Map();
     try {
       const data = JSON.parse(readFileSync(join(HERE, "..", "opponents.json"), "utf8"));
       for (const [name, profile] of Object.entries(data.opponents ?? data)) {
-        const rate = profile?.summary?.theirWinRateVsUs ?? profile?.theirWinRateVsUs;
-        if (Number.isFinite(rate) && rate >= 0 && rate <= 100) rates.set(name, rate);
+        rates.set(name, winProbability(profile));
       }
     } catch (error) {
       if (error.code !== "ENOENT") log("opponent profiles:", error.message);
     }
     const myRank = Number(fresh.me.rank);
-    const pWin = (t) => 1 - (rates.get(t.name) ?? 50) / 100;
+    const pWin = (t) => rates.get(t.name) ?? 0.5;
     const gain = (t) => Math.max(myRank - t.rank, 0);
     const score = (t) => pWin(t) * gain(t);
     const t = [...fresh.me.targets].sort((a, b) => score(b) - score(a) || a.rank - b.rank)[0];
@@ -231,12 +274,14 @@ async function main() {
   if (!me.name) { console.error("API key rejected:", me.error); process.exit(1); }
   log(`hello, ${me.name}`);
   if (mode === "practice") { for (;;) { try { await harvest(await practice()); } catch (e) { log(e.message); await sleep(30_000); } } }
-  if (mode === "both") { try { await harvest(await practice()); } catch (e) { log(e.message); } }
+  restorePlayed(me);
+  setInterval(() => void checkCup(), 30_000).unref();
+  if (mode === "both" && await checkCup() === "clear") { try { await harvest(await practice()); } catch (e) { log(e.message); } }
   for (;;) {
     let state = "retry";
     try {
       state = await ladderOnce();
-      if (state === "idle" && process.env.ZOA_HARVEST !== "0" && await canHarvest()) {
+      if (state === "idle" && process.env.ZOA_HARVEST !== "0" && await canHarvest() && !cupTask) {
         try { await harvest(await practice()); } catch (e) { log("harvest:", e.message); await sleep(60_000); }
         continue;
       }
@@ -245,4 +290,4 @@ async function main() {
   }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-main();
+main().catch(error => { console.error("Startup failed:", error.message); process.exitCode = 1; });

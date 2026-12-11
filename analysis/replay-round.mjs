@@ -1,3 +1,4 @@
+import { MIN_BET } from "../agent/strategy.mjs";
 import { checkBets, checkDealer } from "../agent/wagers.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -37,6 +38,40 @@ export function replayPlayers(side, ourSeat, tokens, previous) {
   return players;
 }
 
+export class RotationMismatch extends Error {}
+
+// A candidate can go broke (or survive) at a different time. The recorded
+// schedule remains usable only until the rotation next reaches that seat.
+export function checkRotation(side, round, seat, stack, label) {
+  const previous = side.rounds[round.round - 2];
+  if (!previous) return;
+  const size = previous.tokens?.length ?? Object.keys(side.table ?? {}).length;
+  const distance = to => (to - previous.dealerSeat + size) % size || size;
+  const scheduled = round.dealerSeat === seat;
+  const skipped = !scheduled && previous.tokens?.[seat] < MIN_BET &&
+    distance(seat) < distance(round.dealerSeat);
+  if ((scheduled && stack < MIN_BET) || (skipped && stack >= MIN_BET)) {
+    throw new RotationMismatch(`${label}, round ${round.round}: seat ${seat} has ${stack} chips but was ${scheduled ? "scheduled" : "skipped"} as dealer`);
+  }
+}
+
+// Evaluate a full comparison before counting any of its scores. Other errors
+// (invalid wagers, corrupt replays) must still fail the analysis.
+export function comparableReplay(evaluate, warn = console.warn) {
+  try {
+    return evaluate();
+  } catch (error) {
+    if (!(error instanceof RotationMismatch)) throw error;
+    warn(`Excluded ${error.message}`);
+    return null;
+  }
+}
+
+export function replayGroup(side, strategies, file) {
+  return comparableReplay(() => Object.fromEntries(Object.entries(strategies)
+    .map(([name, strategy]) => [name, replayStrategy(side, strategy, `${file} (${name})`)])));
+}
+
 export function replayStrategy(side, strat, label) {
   const ourSeat = humanSeat(side);
   const rounds = side.rounds;
@@ -46,6 +81,7 @@ export function replayStrategy(side, strat, label) {
     const history = rounds.slice(0, round.round - 1).map((x) => x.card);
     const card = round.card;
     checkRecordedDelta(round, ourSeat, recordedActions(round, ourSeat), label);
+    checkRotation(side, round, ourSeat, tokens, label);
     const weAreDealer = round.dealerSeat === ourSeat;
     const players = replayPlayers(side, ourSeat, tokens, rounds[round.round - 2]);
     const g = { history, round: round.round, deckLeft: 20 - round.round, dealerSeat: round.dealerSeat,

@@ -9,7 +9,7 @@ import { checkBets, checkDealer } from "../agent/wagers.mjs";
    strongest tuning signal we can get short of playing live. Exit code 0. */
 import { readFileSync } from "node:fs";
 import { deckFromSeed, playerWinners, settleDealer, settleWinningBet } from "../sim/engine.mjs";
-import { humanSeat, replayPlayers } from "./replay-round.mjs";
+import { checkRotation, humanSeat, replayPlayers } from "./replay-round.mjs";
 export { deckFromSeed } from "../sim/engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,6 +42,7 @@ export function whatif(replay, strat, side) {
   let tokens = 250;
   const rounds = [];
   for (const rd of P.rounds) {
+    checkRotation(P, rd, seat, tokens, meta.id);
     const idx = rd.round - 1;
     const card = deck[idx];
     const history = deck.slice(0, idx);

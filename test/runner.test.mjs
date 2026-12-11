@@ -1,6 +1,6 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,18 +20,23 @@ for (const file of ["agent.mjs", "strategy.mjs", "replay-cache.mjs", "wagers.mjs
   copyFileSync(new URL("../agent/" + file, import.meta.url), join(agentDir, file));
 }
 
+for (const folder of ["variants", "sim"]) {
+  cpSync(new URL("../" + folder, import.meta.url), join(dir, folder), { recursive: true });
+}
+
 function run(scenario, log = "") {
+  if (!scenario.restart) rmSync(join(dir, ".replay-cache", "runner"), { recursive: true, force: true });
   writeFileSync(join(agentDir, "decks.jsonl"), log);
-  const child = spawnSync(process.execPath, ["agent/agent.mjs"], {
+  const child = spawnSync(process.execPath, ["agent/agent.mjs", scenario.mode ?? "ladder"], {
     cwd: dir, encoding: "utf8", timeout: 5000,
     env: { ...process.env, IN2IT_API_KEY: "fixture", ZOA_URL: "https://fixture.invalid",
-      ZOA_STRATEGY: "", ZOA_HARVEST: "1", ZOA_TEST_SCENARIO: JSON.stringify(scenario) },
+      ZOA_STRATEGY: scenario.strategy ?? "", ZOA_HARVEST: "1", ZOA_TEST_SCENARIO: JSON.stringify(scenario) },
   });
   assert.equal(child.status, 0, child.stderr || child.error?.message);
   const result = JSON.parse(child.stdout.split("\n").find((line) => line.startsWith("RESULT ")).slice(7));
   assert.equal(result.watchdogs, 0);
   assert.equal(result.disconnects, result.joins.length);
-  return result;
+  return { ...result, output: child.stdout };
 }
 
 test("default startup checks Cup first and retries failed joins exactly once before suppressing completed games", () => {
@@ -45,8 +50,8 @@ test("default startup checks Cup first and retries failed joins exactly once bef
 
 test("ladder selects the greatest expected climb using the saved opponent summaries", () => {
   writeFileSync(join(dir, "opponents.json"), JSON.stringify({
-    Far: { summary: { theirWinRateVsUs: 95 } },
-    Near: { summary: { theirWinRateVsUs: 25 } },
+    Far: { summary: { matches: 20, theirWinRateVsUs: 95 } },
+    Near: { summary: { matches: 20, theirWinRateVsUs: 25 } },
   }));
   const targets = [
     { userId: 1, rank: 1, name: "Far" },
@@ -156,4 +161,51 @@ test("profiles use each opening stack, the opponent's own seat and the match res
   assert.equal(sample.won, false);
   replay.defender.score = "";
   assert.throws(() => profileGame(replay), /score mismatch/);
+});
+
+
+test("the runner loads Integer Dealer by default and contains custom strategy errors", () => {
+  const result = run({ table: "ladder", decisions: true });
+  assert.match(result.output, /integer-dealer\.mjs \(entry SHA256 [a-f0-9]{12}, default\)/);
+  assert.equal(result.dealer.length, 1);
+  writeFileSync(join(dir, "broken.mjs"), `
+    export function dealerPick() { throw new Error("dealer failed"); }
+    export function bets() { throw new Error("player failed"); }
+  `);
+  const broken = run({ table: "ladder", strategy: "./broken.mjs", decisions: true });
+  assert.match(broken.output, /broken\.mjs .*override/);
+  assert.match(broken.output, /dealer failed, using default dealer/);
+  assert.match(broken.output, /player failed, skipping bets/);
+  assert.equal(broken.dealer.length, 1);
+  assert.deepEqual(broken.bets, []);
+});
+
+test("confirmed games survive restart, scoped by account, and connection failures stay retryable", () => {
+  for (const table of ["cup", "ladder"]) {
+    run({ table, first: "connect_error" });
+    assert.equal(run({ table, restart: true }).joins.length, 1);
+    assert.equal(run({ table, restart: true }).joins.length, 0);
+    assert.equal(run({ table, restart: true, usage: { name: "other" } }).joins.length, 1);
+  }
+});
+
+test("Cup checks run during a long ladder game without joining twice or running in practice", () => {
+  const result = run({ table: "ladder", cupDuringGame: true });
+  assert.deepEqual(result.joins, ["lobby:ladderMatch", "lobby:joinCode"]);
+  assert.equal(result.requests.filter(p => p === "tournaments/me/table").length, 2);
+  const practice = run({ mode: "practice", table: "cup" });
+  assert.deepEqual(practice.joins, ["lobby:quickPlay"]);
+  assert.deepEqual(practice.requests, ["me"]);
+});
+
+test("one historical win does not outweigh a larger expected climb against an unknown player", () => {
+  const targets = [{ userId: 1, name: "Known", rank: 3 }, { userId: 2, name: "New", rank: 2 }];
+  const profiles = join(dir, "opponents.json");
+  const choose = n => {
+    writeFileSync(profiles, JSON.stringify({ Known: { samples: Array(n).fill({ won: false }) } }));
+    return run({ table: "ladder", rank: 5, targets }).challenged;
+  };
+  assert.equal(choose(1), 2);
+  assert.equal(choose(10), 1);
+  rmSync(profiles);
 });

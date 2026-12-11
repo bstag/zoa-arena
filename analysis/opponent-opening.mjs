@@ -2,7 +2,7 @@
 // cards. Use only public matches settled at least a day before our timestamp.
 import { COLORS, SHAPES } from "../agent/strategy.mjs";
 import * as joint from "../variants/joint-kelly.mjs";
-import { humanSeat, replayStrategy, verifiedMatches } from "./replay-round.mjs";
+import { humanSeat, replayGroup, verifiedMatches } from "./replay-round.mjs";
 
 const games = verifiedMatches(process.argv[2] ?? ".replay-cache");
 if (!games.length) throw new Error("No verified matches");
@@ -32,15 +32,16 @@ for (const { match, side, otherSide, file, opponent } of games) {
     const [, c, s] = z.split(":");
     return c !== color && s !== shape;
   });
-  const scores = {};
+  const policies = {};
   for (const mode of modes) {
-    const strategy = { ...joint, dealerPick(g) {
+    policies[mode] = { ...joint, dealerPick(g) {
       const pick = joint.dealerPick(g);
       if (!active || g.round !== 1 || mode === "joint" || pick.zone === "wild") return pick;
       return { ...pick, zone: mode === "mirror" ? favorite : opposite };
     } };
-    scores[mode] = replayStrategy(side, strategy, file).tokens;
   }
+  const scores = replayGroup(side, policies, file);
+  if (!scores) continue;
   for (const group of ["All", match.season.name]) {
     const row = counts[group] ??= { matches: 0, eligible: 0, correct: 0, firstExact: 0, opponents: new Set(), modes: {} };
     row.matches++;
@@ -54,9 +55,9 @@ for (const { match, side, otherSide, file, opponent } of games) {
     }
     for (const mode of modes) {
       const result = row.modes[mode] ??= { wins: 0, losses: 0, ties: 0, gains: 0, concessions: 0 };
-      const sign = Math.sign(scores[mode] - opponent);
+      const sign = Math.sign(scores[mode].tokens - opponent);
       result[sign > 0 ? "wins" : sign < 0 ? "losses" : "ties"]++;
-      const before = Math.sign(scores.joint - opponent);
+      const before = Math.sign(scores.joint.tokens - opponent);
       result.gains += Number(sign > before);
       result.concessions += Number(sign < before);
     }

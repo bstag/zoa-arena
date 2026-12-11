@@ -9,6 +9,13 @@ const watchdogs = new Set();
 let disconnects = 0;
 let polls = 0;
 let challenged;
+let pollCup, finishLadder;
+const dealer = [], bets = [];
+globalThis.setInterval = (callback, delay) => {
+  if (delay !== 30_000) throw new Error("Unexpected poll interval");
+  pollCup = callback;
+  return { unref() {} };
+};
 const setTimer = globalThis.setTimeout;
 const clearTimer = globalThis.clearTimeout;
 globalThis.clearTimeout = (timer) => {
@@ -22,7 +29,7 @@ globalThis.setTimeout = (callback, delay) => {
     return timer;
   }
   if (delay >= 30_000 && ++polls >= (scenario.polls ?? 1)) {
-    writeSync(1, "RESULT " + JSON.stringify({ joins, requests, challenged, disconnects, watchdogs: watchdogs.size }) + "\n");
+    writeSync(1, "RESULT " + JSON.stringify({ joins, requests, challenged, dealer, bets, disconnects, watchdogs: watchdogs.size }) + "\n");
     process.exit(0);
   }
   return setTimer(callback, 0);
@@ -30,6 +37,7 @@ globalThis.setTimeout = (callback, delay) => {
 
 globalThis.fetch = async (url, options) => {
   const path = new URL(url).pathname.replace("/api/agent/", "");
+  if (!options.signal) throw new Error("Missing HTTP deadline");
   requests.push(path);
   const live = scenario.table === "ladder";
   if (path === "ladder/challenge") {
@@ -38,7 +46,7 @@ globalThis.fetch = async (url, options) => {
   }
   const responses = {
     me: { name: "fixture", ...scenario.usage },
-    "tournaments/me/table": { table: scenario.table === "cup" ? { ready: true, joinCode: "abc", label: "Cup" } : null },
+    "tournaments/me/table": { table: scenario.table === "cup" || finishLadder ? { ready: true, joinCode: "abc", label: "Cup" } : null },
     tournaments: { tournaments: scenario.events ?? [] },
     "ladder/season": { season: { state: live ? "live" : "paused" }, me: { onLadder: true, busy: !scenario.targets, rank: scenario.rank, targets: scenario.targets } },
     "ladder/matches": { toPlay: [42], recent: scenario.recent ?? [] },
@@ -51,6 +59,8 @@ globalThis.fetch = async (url, options) => {
 
 export default function io() {
   const socket = new EventEmitter();
+  socket.on("game:dealerBet", pick => dealer.push(pick));
+  socket.on("game:bet", bet => bets.push(bet));
   socket.disconnect = () => { disconnects++; };
   for (const event of ["lobby:joinCode", "lobby:ladderMatch", "lobby:quickPlay"]) {
     socket.on(event, () => {
@@ -60,7 +70,20 @@ export default function io() {
       } else if (scenario.first === "already-dealt" || event === "lobby:quickPlay") {
         socket.emit("game:error", { code: event === "lobby:quickPlay" ? "maintenance" : "already-dealt" });
       } else {
-        socket.emit("game:state", { phase: "gameover", id: "fixture", you: 0, players: [{ seat: 0, tokens: 250 }] });
+        const state = { id: "fixture", you: 0, players: [{ seat: 0, tokens: 250 }], round: 1, history: [], deckLeft: 19 };
+        const finish = () => socket.emit("game:state", { ...state, phase: "gameover" });
+        if (scenario.decisions) {
+          socket.emit("game:state", { ...state, phase: "dealerBet", dealerSeat: 0 });
+          socket.emit("game:state", { ...state, phase: "betting", dealerSeat: 1, dealerBet: { zone: "wild", amount: 5 } });
+        }
+        if (scenario.cupDuringGame && event === "lobby:ladderMatch") {
+          finishLadder = finish;
+          pollCup();
+          pollCup();
+        } else {
+          finish();
+          finishLadder?.();
+        }
       }
     });
   }

@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { challengers } from "./challengers.mjs";
 import { fileURLToPath } from "node:url";
 import { COLORS, SHAPES } from "../sim/engine.mjs";
-import { humanSeat, recordedActions, replayStrategy, verifiedMatches } from "./replay-round.mjs";
+import { humanSeat, recordedActions, replayStrategy, comparableReplay, verifiedMatches } from "./replay-round.mjs";
 import * as dealerCover from "../variants/dealer-cover.mjs";
 import * as twoCardFloor from "../variants/two-card-floor.mjs";
 import * as jointKelly from "../variants/joint-kelly.mjs";
@@ -120,6 +120,7 @@ function report(label, matches) {
 
 const cases = verifiedMatches(cache);
 if (!cases.length) throw new Error("No verified source matches");
-const results = cases.map(testMatch);
+const results = cases.map(entry => comparableReplay(() => testMatch(entry))).filter(Boolean);
+if (!results.length) throw new Error("No compatible source matches");
 report("All sources", results);
 for (const season of new Set(results.map((r) => r.season))) report(season, results.filter((r) => r.season === season));

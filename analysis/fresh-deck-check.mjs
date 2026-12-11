@@ -2,7 +2,7 @@
    paired shuffles. Run: node analysis/fresh-deck-check.mjs [count] [cache] */
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
-import { humanSeat, recordedActions, replayStrategy, verifiedMatches } from "./replay-round.mjs";
+import { humanSeat, recordedActions, replayGroup, verifiedMatches } from "./replay-round.mjs";
 import { playerWinners } from "../sim/engine.mjs";
 import { playGame } from "../sim/simulate.mjs";
 import * as dealerCover from "../variants/dealer-cover.mjs";
@@ -38,6 +38,7 @@ for (const { side, otherSide, file, match, opponent } of games) {
   const size = Object.keys(side.table).length;
   const observedDeal = side.rounds.map((r) => cardKey(r.card)).join(",");
   deals.add(observedDeal);
+  const paired = replayGroup(side, strategies, file);
   for (const [name, strat] of Object.entries(strategies)) {
     const sim = playGame(match.seed, strat, size, seat);
     if (strat === dealerCover) {
@@ -53,11 +54,13 @@ for (const { side, otherSide, file, match, opponent } of games) {
         }
       });
     }
-    const exact = replayStrategy(side, strat, file).tokens;
+    if (!paired) continue;
+    const exact = paired[name].tokens;
     outcomes.push({ name, season: match.season.name, exact: Math.sign(exact - opponent), sim: Math.sign(sim.tokens - opponent) });
   }
 }
 console.log(`Decks reproduced ${matchingDecks}/${games.length}; matching cards ${matchingCards}/${rounds}; validated winning zones and every seat delta on ${settlements} table-rounds; same dealer seat ${sameDealer}/${rounds}; same zone when both dealers are house ${sameHouseZone}/${bothHouse}.`);
+if (!outcomes.length) throw new Error("No compatible rotations");
 if (matchingDecks !== games.length) throw new Error("Shuffle does not reproduce all archived deals");
 for (const season of ["All", ...new Set(outcomes.map((x) => x.season))]) {
   console.log(`\n${season} calibration against recorded opponent final scores`);
