@@ -5,7 +5,9 @@
    recorded in progress.failed and skipped) so bursts of rate limiting can
    never silently skip a swath of matches. progress.newest only advances to
    the highest id actually written. */
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { readFileSync, mkdirSync, existsSync } from "node:fs";
+import { writeAtomic } from "../agent/replay-cache.mjs";
+import { syncProfileReplays } from "./sync-profile-replays.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,16 +27,21 @@ let cursor = progress.newest ? progress.newest + 1 : 6404;
 
 const BUDGET_S = Number(process.env.FIELD_BUDGET_S ?? 480);
 const started = Date.now();
+const profilesOnly = process.argv.includes("--profiles-only");
+const profiles = await syncProfileReplays(join(HERE, ".."), {
+  limit: MAX, deadline: started + BUDGET_S * 1000, delayMs: DELAY,
+});
+console.log(`Blackstag replays: +${profiles.saved}, ${profiles.missing} still missing`);
 let ok = 0, miss = 0, gap = 0, pauses = 0, retry = 0, lastWritten = null;
-for (let i = 0; i < MAX && gap < GAP_LIMIT;) {
+for (let i = profiles.requests; !profilesOnly && !profiles.failure && i < MAX && gap < GAP_LIMIT;) {
   if ((Date.now() - started) / 1000 > BUDGET_S) { console.error("time budget reached, stopping cleanly"); break; }
   const file = join(DIR, `${cursor}.json`);
   if (existsSync(file)) {
     if (cursor > (lastWritten ?? 0)) lastWritten = cursor;
-    i++; cursor++; continue;
+    gap = 0; i++; cursor++; continue;
   }
   try {
-    const r = await fetch(`https://play.zoagames.com/api/ladder/matches/${cursor}/replay`);
+    const r = await fetch(`https://play.zoagames.com/api/ladder/matches/${cursor}/replay`, { signal: AbortSignal.timeout(15_000) });
     if (r.status === 404) { miss++; gap++; retry = 0; i++; cursor++; continue; }
     if (!r.ok) {
       pauses++; retry++;
@@ -52,12 +59,13 @@ for (let i = 0; i < MAX && gap < GAP_LIMIT;) {
       continue;                                   // retry the SAME id
     }
     const j = await r.json();
-    writeFileSync(file, JSON.stringify(j));
+    if (String(j.match?.id) !== String(cursor)) throw new Error("Replay ID mismatch");
+    await writeAtomic(file, JSON.stringify(j));
     ok++; gap = 0; retry = 0;
     lastWritten = cursor;
   } catch (e) {
     retry++;
-    if (retry >= RETRY_LIMIT) { progress.failed.push({ id: cursor, error: String(e).slice(0, 120) }); retry = 0; gap = 0; i++; cursor++; continue; }
+    if (retry >= RETRY_LIMIT) { progress.failed.push({ id: cursor, error: String(e).slice(0, 120) }); retry = 0; gap++; i++; cursor++; continue; }
     await new Promise((res) => setTimeout(res, 2500));
     continue;
   }
@@ -65,6 +73,10 @@ for (let i = 0; i < MAX && gap < GAP_LIMIT;) {
   await new Promise((res) => setTimeout(res, DELAY));
 }
 if (lastWritten && (!progress.newest || lastWritten > progress.newest)) progress.newest = lastWritten;
-progress.harvested += ok;
-writeFileSync(PROGRESS, JSON.stringify(progress, null, 1));
+progress.harvested += ok + profiles.saved;
+if (!profilesOnly || profiles.saved) await writeAtomic(PROGRESS, JSON.stringify(progress, null, 1));
+if (profiles.failure) {
+  console.error(profiles.failure);
+  process.exitCode = 1;
+}
 console.log(`forward harvest: +${ok} replays (${miss} misses, ${pauses} pauses) -> data/field, newest actually written ${lastWritten ?? "none"} (progress.newest ${progress.newest})`);

@@ -168,7 +168,12 @@ export function bets(g) {
   if (stack < MIN_BET) return [];
   // Before the final card, dropping below MIN_BET locks the stack out of all
   // remaining rounds; require every outcome to survive with at least MIN_BET.
-  const minSurvive = g.deckLeft > 1 ? MIN_BET : 1;
+  // A miss on the next mandatory dealer turn costs at least another five.
+  // Keep enough for both turns when the stack can still afford that reserve.
+  const dealsNext = (g.dealerSeat + 1) % g.players.length === g.you;
+  // Any two remaining cards can be covered by a single dealer call.
+  let minSurvive = g.deckLeft > 1 ? MIN_BET : 1;
+  if (dealsNext && g.deckLeft > 3 && stack >= 2 * MIN_BET) minSurvive = 2 * MIN_BET;
   const { zones, gross, index, outcomes } = buildMarket(g);
   const weights = solveWeights(outcomes, gross);
   const isSpeculative = weights[0] > 0.05;

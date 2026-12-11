@@ -6,7 +6,7 @@ import { challengers } from "./challengers.mjs";
 import { deckFromSeed } from "../sim/engine.mjs";
 import { playGame } from "../sim/simulate.mjs";
 import { remaining } from "../agent/strategy.mjs";
-import { humanSeat, replayStrategy, verifiedMatches } from "./replay-round.mjs";
+import { humanSeat, replayGroup, verifiedMatches } from "./replay-round.mjs";
 import * as dealerCover from "../variants/dealer-cover.mjs";
 import * as twoCard from "../variants/two-card-floor.mjs";
 import * as kelly from "../variants/joint-kelly.mjs";
@@ -88,13 +88,16 @@ const median = (xs) => {
   const sorted = [...xs].sort((a, b) => a - b);
   return (sorted[Math.floor((xs.length - 1) / 2)] + sorted[Math.floor(xs.length / 2)]) / 2;
 };
-console.log(`Calibration: ${training.length} training hands, ${validation.length} later validation hands.`);
+const paired = validation.map(game => ({ ...game, scores: replayGroup(game.side, strategies, game.file) }))
+  .filter(game => game.scores);
+if (!paired.length) throw new Error("No compatible validation hands");
+console.log(`Calibration: ${training.length} training hands, ${paired.length}/${validation.length} compatible later validation hands.`);
 const reps = 16;
 for (const [name, strategy] of Object.entries(strategies)) {
   let fixedAgreement = 0, modelAgreement = 0;
   const fixedError = [], modelError = [];
-  for (const { match, side, opponent, file } of validation) {
-    const truth = replayStrategy(side, strategy, file).tokens;
+  for (const { match, opponent, scores } of paired) {
+    const truth = scores[name].tokens;
     const fixed = playGame(match.seed, strategy, 4, 0).tokens;
     const modeled = median(Array.from({ length: reps }, (_, r) =>
       playGame(match.seed, strategy, 4, 0, schedule(match.seed, r)).tokens));

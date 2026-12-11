@@ -1,3 +1,4 @@
+import { checkBets, checkDealer } from "../agent/wagers.mjs";
 /* Decision walkthrough: simulate a few games with full narration of what the
    strategy knew, what it bet, and what a hindsight-optimal bet would have done.
    Plus one structural check: the endgame arbitrage.
@@ -28,11 +29,11 @@ export function endgameArb(g) {
   const n = g.deckLeft;
   if (n === 1 && exacts.length === 1) return [{ zone: exacts[0][0], amount: g.players[g.you].tokens }];
   if (n === 2 && wilds === 1 && exacts.length === 1) return [{ zone: "wild", amount: g.players[g.you].tokens }];
-  if (n === 2 && wilds === 0 && exacts.length === 2) {
+  if (n === 2 && wilds === 0 && exacts.length === 2 && g.players[g.you].tokens >= 2 * MIN_BET) {
     const a = Math.floor((g.players[g.you].tokens / 2) / 5) * 5;
     return exacts.map(([z]) => ({ zone: z, amount: a }));
   }
-  if (n === 3 && wilds === 0 && exacts.length === 3) {
+  if (n === 3 && wilds === 0 && exacts.length === 3 && g.players[g.you].tokens >= 3 * MIN_BET) {
     const a = Math.floor((g.players[g.you].tokens / 3) / 5) * 5;
     return exacts.map(([z]) => ({ zone: z, amount: a }));
   }
@@ -54,7 +55,7 @@ for (let s = 0; s < N; s++) {
     const best = edges(g);
     const bestLine = best[0];
     if (isDealer) {
-      const pick = strat.dealerPick(g);
+      const pick = checkDealer(g, strat.dealerPick(g));
       g.dealerBet = { seat: 0, zone: pick.zone, amount: pick.amount };
       delta = settleDealer(pick, card);
       action = `DEALER ${pick.zone} x${pick.amount} (ev ${(bestLine ? bestLine.ev : 0).toFixed(2)})`;
@@ -63,12 +64,12 @@ for (let s = 0; s < N; s++) {
       const house = dealerPick({ ...g, you: 0 });
       g.dealerBet = { seat: 1, zone: house.zone, amount: MIN_BET };
       const winners = playerWinners(card, g.dealerBet);
-      const myBets = strat.bets(g);
+      const myBets = checkBets(g, strat.bets(g));
       // hedge check before betting: the CURRENT round's remaining set is known
-      const hedge = endgameArb(g);
+      const hedge = tokens >= MIN_BET ? endgameArb(g) : null;
       if (hedge) {
         action = `ARB ${hedge.map((h) => `${h.zone}x${h.amount}`).join("+")}`;
-        delta = hedge.reduce((sum, bet) => sum + settleWinningBet(bet, winners, g.dealerBet), 0);
+        delta = checkBets(g, hedge).reduce((sum, bet) => sum + settleWinningBet(bet, winners, g.dealerBet), 0);
         arbGames++;
       } else {
         for (const b of myBets) delta += settleWinningBet(b, winners, g.dealerBet);
