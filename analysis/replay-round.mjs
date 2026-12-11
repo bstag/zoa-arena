@@ -1,3 +1,4 @@
+import { checkBets, checkDealer } from "../agent/wagers.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { normalizeReplayScores } from "../agent/replay-cache.mjs";
@@ -52,14 +53,14 @@ export function replayStrategy(side, strat, label) {
     let delta = 0;
     const acted = [];
     if (weAreDealer) {
-      const pick = strat.dealerPick(g);
+      const pick = checkDealer(g, strat.dealerPick(g));
       if (pick.amount > 0) {
         delta = settleDealer(pick, card);
         acted.push(`D ${pick.zone}x${pick.amount}`);
       }
     } else {
       const winners = round.winners ?? playerWinners(card, round.dealerBet);
-      for (const b of strat.bets(g)) {
+      for (const b of checkBets(g, strat.bets(g))) {
         acted.push(`${b.zone}x${b.amount}`);
         delta += settleWinningBet(b, winners, round.dealerBet);
       }

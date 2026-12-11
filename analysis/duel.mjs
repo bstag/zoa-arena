@@ -5,6 +5,7 @@
    node analysis/duel.mjs --agent pip --games 8 \
         --a ./variants/arb.mjs --b ./variants/pokka-style.mjs
    (odd games play A, even games play B — alternating so deck luck spreads) */
+import { checkDealer, checkBets } from "../agent/wagers.mjs";
 import io from "socket.io-client";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -43,14 +44,21 @@ function playGame(strat, label) {
     socket.on("game:state", (g) => {
       if (g.you == null) return;
       const me = g.players[g.you];
-      if (g.phase === "dealerBet" && g.dealerSeat === g.you && !g.dealerBet && acted.dealer !== g.round) {
-        acted.dealer = g.round;
-        const pick = strat.dealerPick(g);
-        if (pick.amount > 0) socket.emit("game:dealerBet", pick);
-      }
-      if (g.phase === "betting" && g.dealerSeat !== g.you && acted.bet !== g.round) {
-        acted.bet = g.round;
-        for (const b of strat.bets(g)) socket.emit("game:bet", b);
+      try {
+        if (g.phase === "dealerBet" && g.dealerSeat === g.you && !g.dealerBet && acted.dealer !== g.round) {
+          acted.dealer = g.round;
+          const pick = checkDealer(g, strat.dealerPick(g));
+          if (pick.amount > 0) socket.emit("game:dealerBet", pick);
+        }
+        if (g.phase === "betting" && g.dealerSeat !== g.you && acted.bet !== g.round) {
+          acted.bet = g.round;
+          for (const b of checkBets(g, strat.bets(g))) socket.emit("game:bet", b);
+        }
+      } catch (error) {
+        done = true;
+        socket.disconnect();
+        reject(error);
+        return;
       }
       if (g.phase === "gameover" && !done) {
         done = true;

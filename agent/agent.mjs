@@ -7,6 +7,8 @@
 
    Set IN2IT_API_KEY in .env next to this file (or export it). */
 import io from "socket.io-client";
+import { checkBets, checkDealer, InvalidWager } from "./wagers.mjs";
+import { dealerPick as fallbackDealer } from "./strategy.mjs";
 import { readFileSync, appendFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -76,12 +78,24 @@ function playTable(joinFn, label) {
       const me = g.players[g.you];
       if (g.phase === "dealerBet" && g.dealerSeat === g.you && !g.dealerBet && acted.dealer !== g.round) {
         acted.dealer = g.round;
-        const pick = dealerPick(g);
+        let pick;
+        try {
+          pick = checkDealer(g, dealerPick(g));
+        } catch (error) {
+          if (!(error instanceof InvalidWager)) throw error;
+          log(`[${label}] ${error.message}, using default dealer`);
+          pick = checkDealer(g, fallbackDealer(g));
+        }
         if (pick.amount > 0) socket.emit("game:dealerBet", pick);
       }
       if (g.phase === "betting" && g.dealerSeat !== g.you && acted.bet !== g.round) {
         acted.bet = g.round;
-        for (const b of bets(g)) socket.emit("game:bet", b);
+        try {
+          for (const b of checkBets(g, bets(g))) socket.emit("game:bet", b);
+        } catch (error) {
+          if (!(error instanceof InvalidWager)) throw error;
+          log(`[${label}] ${error.message}, skipping bets`);
+        }
       }
       if (g.phase === "results" && g.deltas) {
         const d = g.deltas[String(g.you)] ?? 0;
@@ -169,21 +183,23 @@ async function ladderOnce() {
     // P(win) comes from the fingerprint database (theirWinRateVsUs); unknown
     // opponents count as 50%. Never challenge an opponent we historically
     // lose to when a softer target of similar gain is available.
-    let wr = new Map();
+    const rates = new Map();
     try {
-      const opp = JSON.parse(readFileSync(join(HERE, "opponents.json"), "utf8"));
-      const profiles = opp.opponents ?? opp;
-      for (const [name, p] of Object.entries(profiles)) {
-        const rate = Number(p?.theirWinRateVsUs);
-        if (Number.isFinite(rate)) wr.set(name, rate);
+      const data = JSON.parse(readFileSync(join(HERE, "..", "opponents.json"), "utf8"));
+      for (const [name, profile] of Object.entries(data.opponents ?? data)) {
+        const rate = profile?.summary?.theirWinRateVsUs ?? profile?.theirWinRateVsUs;
+        if (Number.isFinite(rate) && rate >= 0 && rate <= 100) rates.set(name, rate);
       }
-    } catch { /* no fingerprints yet — fall back to top-ranked */ }
-    const myRank = Number.isFinite(fresh.me.rank) ? fresh.me.rank : 0;
-    const pWin = (t) => 1 - (wr.get(t.name) ?? 50) / 100;
-    const score = (t) => pWin(t) * Math.max(t.rank - myRank, 0);
-    const t = [...fresh.me.targets].sort((a, b) => score(b) - score(a))[0];
+    } catch (error) {
+      if (error.code !== "ENOENT") log("opponent profiles:", error.message);
+    }
+    const myRank = Number(fresh.me.rank);
+    const pWin = (t) => 1 - (rates.get(t.name) ?? 50) / 100;
+    const gain = (t) => Math.max(myRank - t.rank, 0);
+    const score = (t) => pWin(t) * gain(t);
+    const t = [...fresh.me.targets].sort((a, b) => score(b) - score(a) || a.rank - b.rank)[0];
     const c = await api("/api/agent/ladder/challenge", { defenderId: t.userId });
-    log(c.id ? `challenged ${t.name} (rung ${t.rank}${t.house ? ", house" : ""}, pWin ${(pWin(t) * 100).toFixed(0)}%, gain ${t.rank - myRank}) — match ${c.id}` : `challenge refused: ${c.error}`);
+    log(c.id ? `challenged ${t.name} (rung ${t.rank}${t.house ? ", house" : ""}, pWin ${(pWin(t) * 100).toFixed(0)}%, gain ${gain(t)}) — match ${c.id}` : `challenge refused: ${c.error}`);
     return "challenged";
   }
   return fresh.me.busy ? "busy" : "waiting";

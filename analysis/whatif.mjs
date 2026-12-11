@@ -1,3 +1,4 @@
+import { checkBets, checkDealer } from "../agent/wagers.mjs";
 /* Counterfactual engine: replay a SETTLED match's real deck through a candidate
    strategy and compare the final stack against what we actually scored.
 
@@ -48,14 +49,14 @@ export function whatif(replay, strat, side) {
     const g = { history, deckLeft: 19 - idx, dealerSeat: rd.dealerSeat, you: seat, round: rd.round, players: replayPlayers(P, seat, tokens, P.rounds[idx - 1]), dealerBet: null };
     let delta = 0;
     if (isDealer) {
-      const pick = strat.dealerPick(g);
+      const pick = checkDealer(g, strat.dealerPick(g));
       g.dealerBet = { seat, zone: pick.zone, amount: pick.amount };
       delta = settleDealer(pick, card);
     } else {
       const dz = rd.dealerBet?.zone ?? "x:none:none";
       g.dealerBet = rd.dealerBet ?? { zone: dz, amount: 5 };
       const winners = rd.winners ?? playerWinners(card, g.dealerBet);
-      for (const b of strat.bets(g)) delta += settleWinningBet(b, winners, g.dealerBet);
+      for (const b of checkBets(g, strat.bets(g))) delta += settleWinningBet(b, winners, g.dealerBet);
     }
     tokens += delta;
     rounds.push({ round: rd.round, delta, tokens });
@@ -73,4 +74,4 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()
   const strat = await import(new URL(stratPath, `file://${process.cwd()}/`).href);
   const res = whatif(replay, strat, picked);
   console.log(`match ${matchId} (${picked}): actual ${res.actual} → ${stratPath}: ${res.finalTokens}`);
-} 
+}

@@ -8,6 +8,7 @@ const requests = [];
 const watchdogs = new Set();
 let disconnects = 0;
 let polls = 0;
+let challenged;
 const setTimer = globalThis.setTimeout;
 const clearTimer = globalThis.clearTimeout;
 globalThis.clearTimeout = (timer) => {
@@ -21,21 +22,25 @@ globalThis.setTimeout = (callback, delay) => {
     return timer;
   }
   if (delay >= 30_000 && ++polls >= (scenario.polls ?? 1)) {
-    writeSync(1, "RESULT " + JSON.stringify({ joins, requests, disconnects, watchdogs: watchdogs.size }) + "\n");
+    writeSync(1, "RESULT " + JSON.stringify({ joins, requests, challenged, disconnects, watchdogs: watchdogs.size }) + "\n");
     process.exit(0);
   }
   return setTimer(callback, 0);
 };
 
-globalThis.fetch = async (url) => {
+globalThis.fetch = async (url, options) => {
   const path = new URL(url).pathname.replace("/api/agent/", "");
   requests.push(path);
   const live = scenario.table === "ladder";
+  if (path === "ladder/challenge") {
+    challenged = JSON.parse(options.body).defenderId;
+    return { ok: true, status: 200, json: async () => ({ id: 43 }) };
+  }
   const responses = {
     me: { name: "fixture", ...scenario.usage },
     "tournaments/me/table": { table: scenario.table === "cup" ? { ready: true, joinCode: "abc", label: "Cup" } : null },
     tournaments: { tournaments: scenario.events ?? [] },
-    "ladder/season": { season: { state: live ? "live" : "paused" }, me: { onLadder: true, busy: true } },
+    "ladder/season": { season: { state: live ? "live" : "paused" }, me: { onLadder: true, busy: !scenario.targets, rank: scenario.rank, targets: scenario.targets } },
     "ladder/matches": { toPlay: [42], recent: scenario.recent ?? [] },
   };
   if (scenario.stallReplay && path.endsWith("/replay")) return new Promise(() => {});

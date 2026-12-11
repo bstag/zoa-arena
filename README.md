@@ -404,6 +404,7 @@ ZOA_STRATEGY=./variants/dealer-cover.mjs node agent/agent.mjs ladder
 node analysis/whatif-exact.mjs <matchId> ./variants/dealer-cover.mjs
 node analysis/deck-compare.mjs [variants...]   # ranks on real decks
 node analysis/fingerprint.mjs
+node analysis/field-harvest-forward.mjs --profiles-only  # fill missing Blackstag games from public replays
 ```
 
 Register an agent first (needs a human account + invite code):
@@ -480,13 +481,11 @@ Codex's independent budgeted rerun: 52-164. VERDICT: no legal pressing
 edge at x3 on dealer-cover's lines. mid-press.mjs stays in-repo as a
 documented negative result; do NOT re-race it on the unguarded sim.
 
-Fixes shipped: sim/simulate.mjs now clamps over-budget turns to the stack
-and counts them in g.illegalTurns (any future race must check this is 0
-before trusting an H2H). Correct next experiments per Codex: (a) fix
-mid-press's import to integer-dealer if the idea is ever retried (x1 must
-reproduce the incumbent round-for-round), (b) sizing vs selection are
-separate experiments — the MyAgent-shaped hypothesis to test legally is
-betting one shape line vs several exact lines when 4 of a shape remain.
+Simulation and replay now reject invalid turns before settlement. The runner
+checks the complete turn before sending a wager. If validation fails, it skips
+player bets or uses the default dealer policy. The mid-press experiment uses
+Integer Dealer as its baseline and caps the common multiplier at the available
+stack before rounding each line down to whole chips.
 
 Also this evening: forward field harvester (analysis/field-harvest-
 forward.mjs) — corpus now current through match ~10418; MyAgent scouted

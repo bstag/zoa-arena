@@ -16,6 +16,23 @@ const exacts = COLORS.flatMap((color) => SHAPES.map((shape) => ({ color, shape }
 const wild = { wild: true };
 const exactDealer = { zone: "x:blue:lion" };
 
+test("simulation and replay reject invalid wagers before settling any line", () => {
+  for (const dealer of [true, false]) {
+    const side = { humanSeat: 0, rounds: [{ round: 1, card: wild, dealerSeat: dealer ? 0 : 1,
+      dealerBet: { ...exactDealer, amount: 5 }, bets: [] }] };
+    for (const amount of [4, 5.5, NaN, 251]) {
+      const strategy = {
+        dealerPick: () => ({ ...exactDealer, amount }),
+        bets: () => [{ zone: "wild", amount: 5 }, { ...exactDealer, amount }],
+      };
+      assert.throws(() => playGame("invalid", strategy, 4, dealer ? 0 : 1), /invalid wager|stakes exceed/);
+      assert.throws(() => replayStrategy(side, strategy, "fixture"), /invalid wager|stakes exceed/);
+    }
+  }
+  const split = { bets: () => [{ zone: "wild", amount: 130 }, { ...exactDealer, amount: 121 }] };
+  assert.throws(() => playGame("split", split, 4, 1), /stakes exceed 250/);
+});
+
 test("a house schedule changes only the specified turns and preserves the shuffle", () => {
   const strategy = { bets, dealerPick };
   const normal = playGame("schedule-test", strategy, 4, 0);
@@ -86,6 +103,23 @@ test("integer dealer skips sub-MIN_BET speculative solo fliers and avoids MIN_BE
   // Duplicate-deal micro-nudge on R1 (stack 250): steps from exact Kelly $93 to $94 (<= 1e-4 nat loss).
   const r1 = integerPick(position(16, 3, 250));
   assert.deepEqual(r1, { zone: "x:blue:lion", amount: 94 });
+});
+
+test("mid-press leaves a fully invested portfolio within the table budget", async () => {
+  const press = await import("../variants/mid-press.mjs");
+  const g = { ...position(4, 1, 250), round: 15 };
+  const base = integerBets(g);
+  assert.equal(base.reduce((sum, b) => sum + b.amount, 0), 250);
+  assert.deepEqual(press.bets(g), base);
+});
+
+test("match 10537 keeps enough chips for a possible dealer miss next round", () => {
+  const left = ["green:lion", "yellow:ox", "red:lion", "green:eagle", "green:man"];
+  const history = exacts.filter(c => !left.includes(`${c.color}:${c.shape}`));
+  const g = { history, deckLeft: 8, round: 12, you: 0, dealerSeat: 3,
+    players: [{ tokens: 13 }, {}, {}, {}], dealerBet: { zone: "x:green:eagle" } };
+  assert.deepEqual(integerBets(g), []);
+  assert.deepEqual(integerBets({ ...g, dealerSeat: 2 }), [{ zone: "wild", amount: 5 }]);
 });
 
 test("drawdown-sized opening wager meets its inverse-square moment bound", () => {

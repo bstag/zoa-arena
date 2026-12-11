@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { replayRecorder } from "../agent/replay-cache.mjs";
+import { syncProfileReplays } from "../analysis/sync-profile-replays.mjs";
 import { profileGame } from "../analysis/profile-game.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "zoa-runner-test-"));
@@ -15,7 +16,7 @@ writeFileSync(join(stub, "package.json"), JSON.stringify({ main: "./socket.mjs" 
 copyFileSync(new URL("../test-support/mock-arena.mjs", import.meta.url), join(stub, "socket.mjs"));
 const agentDir = join(dir, "agent");
 mkdirSync(agentDir);
-for (const file of ["agent.mjs", "strategy.mjs", "replay-cache.mjs"]) {
+for (const file of ["agent.mjs", "strategy.mjs", "replay-cache.mjs", "wagers.mjs"]) {
   copyFileSync(new URL("../agent/" + file, import.meta.url), join(agentDir, file));
 }
 
@@ -40,6 +41,21 @@ test("default startup checks Cup first and retries failed joins exactly once bef
     assert.deepEqual(result.joins, [event, event]);
     assert.deepEqual(run({ table, first: "already-dealt", polls: 2 }).joins, [event]);
   }
+});
+
+test("ladder selects the greatest expected climb using the saved opponent summaries", () => {
+  writeFileSync(join(dir, "opponents.json"), JSON.stringify({
+    Far: { summary: { theirWinRateVsUs: 95 } },
+    Near: { summary: { theirWinRateVsUs: 25 } },
+  }));
+  const targets = [
+    { userId: 1, rank: 1, name: "Far" },
+    { userId: 2, rank: 4, name: "Unknown" },
+    { userId: 3, rank: 3, name: "Near" },
+  ];
+  assert.equal(run({ table: "ladder", rank: 5, targets }).challenged, 3);
+  rmSync(join(dir, "opponents.json"));
+  assert.equal(run({ table: "ladder", rank: 5, targets: targets.reverse() }).challenged, 1);
 });
 
 test("idle harvest keeps twelve games, verifies every guard, and allows the last eligible game", () => {
@@ -94,6 +110,33 @@ test("replay collection stops retrying persistent HTTP 403/404 responses after t
   for (let i = 0; i < 5; i++) await collect([{ id: 12860 }]);
   assert.equal(fetch.mock.callCount(), 3);
   assert.match(errors[2], /HTTP 403 \(giving up after 3 attempts\)/);
+});
+
+test("profile catch-up retries missing games and skips already archived replays", async t => {
+  const root = join(dir, "sync");
+  mkdirSync(root);
+  writeFileSync(join(root, "opponents.json"), JSON.stringify({ Rival: { samples: { 41: {}, 42: {} } } }));
+  const rounds = Array.from({ length: 19 }, (_, i) => ({
+    round: i + 1, dealerSeat: 1, bets: [], tokens: [250, 250], deltas: {},
+  }));
+  const replay = { match: { id: 42, status: "resolved", resolution: "score",
+    resolvedAt: "2026-12-01T00:00:00Z", winnerId: 395 },
+    challenger: { userId: 395, humanSeat: 0, score: 250, rounds },
+    defender: { userId: 99, name: "Rival", humanSeat: 0, score: 250, rounds } };
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    const id = Number(url.split("/").at(-2));
+    requests.push(id);
+    if (requests.length === 2) return { ok: false, status: 429 };
+    return { ok: true, json: async () => ({ ...replay, match: { ...replay.match, id } }) };
+  });
+  const runSync = () => syncProfileReplays(root, { limit: 5, deadline: Infinity, delayMs: 0 });
+  const first = await runSync();
+  assert.equal(first.saved, 1);
+  assert.match(first.failure, /429/);
+  assert.equal((await runSync()).missing, 0);
+  assert.equal((await runSync()).requests, 0);
+  assert.deepEqual(requests, [42, 41, 41]);
 });
 
 test("profiles use each opening stack, the opponent's own seat and the match resolution time", () => {
