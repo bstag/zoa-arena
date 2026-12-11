@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { COLORS, SHAPES, bets, dealerPick, endgameDutch } from "../variants/conviction.mjs";
 import { playerWinners, settleWinningBet } from "../sim/engine.mjs";
 import { playGame } from "../sim/simulate.mjs";
-import { replayStrategy } from "../analysis/replay-round.mjs";
+import { dealerSplit } from "../agent/strategy.mjs";
+import { replayStrategy, RotationMismatch, checkRotation, replayGroup, comparableReplay } from "../analysis/replay-round.mjs";
 import { bets as finalTwoBets } from "../variants/two-card-floor.mjs";
 import { bets as jointBets } from "../variants/joint-kelly.mjs";
 import { dealerPick as utilityPick } from "../variants/utility-dealer.mjs";
@@ -15,6 +16,23 @@ import { settleDealer } from "../sim/engine.mjs";
 const exacts = COLORS.flatMap((color) => SHAPES.map((shape) => ({ color, shape })));
 const wild = { wild: true };
 const exactDealer = { zone: "x:blue:lion" };
+
+test("simulation and replay reject invalid wagers before settling any line", () => {
+  for (const dealer of [true, false]) {
+    const side = { humanSeat: 0, rounds: [{ round: 1, card: wild, dealerSeat: dealer ? 0 : 1,
+      dealerBet: { ...exactDealer, amount: 5 }, bets: [] }] };
+    for (const amount of [4, 5.5, NaN, 251]) {
+      const strategy = {
+        dealerPick: () => ({ ...exactDealer, amount }),
+        bets: () => [{ zone: "wild", amount: 5 }, { ...exactDealer, amount }],
+      };
+      assert.throws(() => playGame("invalid", strategy, 4, dealer ? 0 : 1), /invalid wager|stakes exceed/);
+      assert.throws(() => replayStrategy(side, strategy, "fixture"), /invalid wager|stakes exceed/);
+    }
+  }
+  const split = { bets: () => [{ zone: "wild", amount: 130 }, { ...exactDealer, amount: 121 }] };
+  assert.throws(() => playGame("split", split, 4, 1), /stakes exceed 250/);
+});
 
 test("a house schedule changes only the specified turns and preserves the shuffle", () => {
   const strategy = { bets, dealerPick };
@@ -86,6 +104,23 @@ test("integer dealer skips sub-MIN_BET speculative solo fliers and avoids MIN_BE
   // Duplicate-deal micro-nudge on R1 (stack 250): steps from exact Kelly $93 to $94 (<= 1e-4 nat loss).
   const r1 = integerPick(position(16, 3, 250));
   assert.deepEqual(r1, { zone: "x:blue:lion", amount: 94 });
+});
+
+test("mid-press leaves a fully invested portfolio within the table budget", async () => {
+  const press = await import("../variants/mid-press.mjs");
+  const g = { ...position(4, 1, 250), round: 15 };
+  const base = integerBets(g);
+  assert.equal(base.reduce((sum, b) => sum + b.amount, 0), 250);
+  assert.deepEqual(press.bets(g), base);
+});
+
+test("match 10537 keeps enough chips for a possible dealer miss next round", () => {
+  const left = ["green:lion", "yellow:ox", "red:lion", "green:eagle", "green:man"];
+  const history = exacts.filter(c => !left.includes(`${c.color}:${c.shape}`));
+  const g = { history, deckLeft: 8, round: 12, you: 0, dealerSeat: 3,
+    players: [{ tokens: 13 }, {}, {}, {}], dealerBet: { zone: "x:green:eagle" } };
+  assert.deepEqual(integerBets(g), []);
+  assert.deepEqual(integerBets({ ...g, dealerSeat: 2 }), [{ zone: "wild", amount: 5 }]);
 });
 
 test("drawdown-sized opening wager meets its inverse-square moment bound", () => {
@@ -169,4 +204,44 @@ test("on a wild rider draw the wild spot wins and the with-dealer bet loses", ()
   const rider = { zone: "wild" };
   assert.equal(settleWinningBet(bet, playerWinners(wild, rider), rider), -5);
   assert.equal(settleWinningBet({ zone: "wild", amount: 5 }, playerWinners(wild, rider), rider), 50);
+});
+
+
+test("with/against dealer probabilities match settlement for every call and remaining deck", () => {
+  const deck = [wild, ...exacts, wild, wild];
+  for (const dealerBet of [null, { zone: "wild" }, ...exacts.map(c => ({ zone: `x:${c.color}:${c.shape}` }))]) {
+    for (let i = 0; i < deck.length; i++) {
+      const left = deck.slice(i);
+      const split = dealerSplit({ history: deck.slice(0, i), deckLeft: left.length, dealerBet });
+      for (const zone of ["wd", "ad"]) {
+        assert.equal(split[zone], left.filter(c => playerWinners(c, dealerBet).includes(zone)).length / left.length);
+      }
+    }
+  }
+});
+
+test("rotation checks the next dealer turn in both directions, including wraparound and the minimum", () => {
+  const side = { rounds: [{ dealerSeat: 3, tokens: [1, 250, 250, 250] }] };
+  const check = (seat, stack, dealerSeat) => checkRotation(side, { round: 2, dealerSeat }, seat, stack, "fixture");
+  assert.throws(() => check(0, 5, 1), /seat 0 has 5 chips but was skipped/);
+  check(0, 4, 1);
+  check(0, 5, 0);
+  assert.throws(() => check(1, 4, 1), RotationMismatch);
+  check(2, 0, 1);
+  side.rounds[0] = { dealerSeat: 1, tokens: [250, 250, 0, 250] };
+  assert.throws(() => check(2, 6, 3), RotationMismatch);
+  check(2, 6, 2);
+});
+
+test("a mismatched candidate drops the entire pair and unrelated failures propagate", () => {
+  const side = { humanSeat: 0, rounds: [
+    { round: 1, dealerSeat: 1, card: exacts[0], tokens: [250, 250], dealerBet: exactDealer },
+    { round: 2, dealerSeat: 0, card: wild, dealerBet: { ...exactDealer, amount: 5 } },
+  ] };
+  const safe = { bets: () => [], dealerPick: () => ({ ...exactDealer, amount: 5 }) };
+  const busted = { ...safe, bets: () => [{ zone: "wild", amount: 250 }] };
+  assert.equal(replayStrategy(side, safe, "fixture").tokens, 275);
+  assert.throws(() => replayStrategy(side, busted, "fixture"), RotationMismatch);
+  assert.equal(replayGroup(side, { safe, busted }, "fixture"), null);
+  assert.throws(() => comparableReplay(() => { throw new Error("bad data"); }), /bad data/);
 });

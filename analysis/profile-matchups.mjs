@@ -9,7 +9,7 @@ import { deckFromSeed } from "../sim/engine.mjs";
 import * as base from "../variants/integer-dealer.mjs";
 import * as integerPlayer from "../variants/integer-player.mjs";
 import { profileGame } from "./profile-game.mjs";
-import { humanSeat, recordedActions, replayStrategy } from "./replay-round.mjs";
+import { humanSeat, recordedActions, replayGroup } from "./replay-round.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const opponents = new Map([[409, "Septian"], [373, "ReviewForge"]]);
@@ -101,13 +101,12 @@ for (const [uid, name] of opponents) {
   history.sort((a,b) => a.time - b.time || a.sample.matchId - b.sample.matchId);
   for (const { game, seat, opponent, direct } of cases) {
     const { active, opening } = earlierProfile(history, game);
-    const score = strategy => replayStrategy(seat, strategy, game.match.id).tokens;
-    const baseline = score(base);
     const mirror = { ...base, dealerPick: g => g.round === 1 && opening ? opening : base.dealerPick(g) };
-    const scores = { baseline };
-    for (const [policy, strategy] of Object.entries({ mirror, lower, higher, integerPlayer })) {
-      scores[policy] = active ? score(strategy) : baseline;
-    }
+    const policies = { mirror, lower, higher, integerPlayer };
+    const group = replayGroup(seat, { baseline: base, ...(active ? policies : {}) }, game.match.id);
+    if (!group) continue;
+    const scores = { baseline: group.baseline.tokens };
+    for (const policy of Object.keys(policies)) scores[policy] = group[policy]?.tokens ?? scores.baseline;
     results.push({ id: game.match.id, name, direct, active, target: opponent.score, scores, season: game.match.season.name });
   }
 }

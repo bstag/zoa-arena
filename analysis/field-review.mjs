@@ -1,5 +1,5 @@
 // node analysis/field-review.mjs .replay-cache [ISO timestamp ending the earlier batch]
-import { verifiedMatches, humanSeat, replayStrategy } from "./replay-round.mjs";
+import { verifiedMatches, humanSeat, replayGroup } from "./replay-round.mjs";
 import { remaining } from "../agent/strategy.mjs";
 import { playerWinners, settleWinningBet } from "../sim/engine.mjs";
 import * as integerDealer from "../variants/integer-dealer.mjs";
@@ -66,6 +66,8 @@ function profile(table, p) {
 }
 
 for (const { side, otherSide, file, opponent, match } of games) {
+  const paired = replayGroup(side, strategies, file);
+  if (!paired) continue;
   const at = Date.parse(match.resolvedAt);
   if (!Number.isFinite(at)) throw new Error(`Missing resolution time in ${file}`);
   const recent = at > cutoff;
@@ -73,7 +75,7 @@ for (const { side, otherSide, file, opponent, match } of games) {
   const results = { "Recorded Blackstag": actual };
   const seat = humanSeat(side);
   for (const [name, strategy] of Object.entries(strategies)) {
-    const replay = replayStrategy(side, strategy, file);
+    const replay = paired[name];
     results[name] = Math.sign(replay.tokens - opponent);
     if (recent && strategy === integerDealer) {
       balanceMatches.push(replay.trace.every((r, i) => r.tokens === side.rounds[i].tokens[seat]));
@@ -103,7 +105,7 @@ const fraction = (n, d) => d ? `${n}/${d}` : "—";
 const percent = (n, d) => d ? Math.round(n * 100 / d) + "%" : "—";
 const earlier = records.filter(r => !r.recent), recent = records.filter(r => r.recent);
 console.log("# Blackstag field review\n");
-console.log(`${records.length} verified games against ${profiles.size} opponents. Earlier batch ends ${new Date(cutoff).toISOString()}. Records are wins/losses/ties from Blackstag's seat.\n`);
+console.log(`${records.length}/${games.length} verified games with compatible rotation against ${profiles.size} opponents. Earlier batch ends ${new Date(cutoff).toISOString()}. Records are wins/losses/ties from Blackstag's seat.\n`);
 console.log("| Strategy | Earlier | Newer | All |\n|---|---:|---:|---:|");
 for (const name of ["Recorded Blackstag", ...Object.keys(strategies)]) {
   console.log(`| ${name} | ${[earlier, recent, records].map(set => record(set.map(r => r.results[name]))).join(" | ")} |`);

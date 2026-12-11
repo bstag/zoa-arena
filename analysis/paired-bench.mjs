@@ -1,8 +1,9 @@
-/* Compare opt-in challengers with Conviction on identical decks and seats.
-   Pass --replays DIRECTORY to score against recorded ladder opponents. */
+/* Compare challengers on identical decks and seats.
+   Pass --replays DIRECTORY to score against recorded ladder opponents.
+   Optionally use --strategies integer-dealer,integer-five-chip to restrict the paired set. */
 import { readFileSync } from "node:fs";
 import { playGame } from "../sim/simulate.mjs";
-import { verifiedMatches, replayStrategy } from "./replay-round.mjs";
+import { verifiedMatches, replayGroup } from "./replay-round.mjs";
 import * as conviction from "../variants/conviction.mjs";
 import * as dealer from "../variants/dealer-log.mjs";
 import * as cover from "../variants/cover-floor.mjs";
@@ -19,8 +20,14 @@ import * as integerDealer from "../variants/integer-dealer.mjs";
 import * as targetEndgame from "../variants/target-endgame.mjs";
 import * as drawdownKelly from "../variants/drawdown-kelly.mjs";
 import * as lookaheadDealer from "../variants/lookahead-dealer.mjs";
+import * as original from "../agent/strategy.mjs";
+import * as fiveChip from "../variants/integer-dealer-five-chip.mjs";
+import * as integerPlayer from "../variants/integer-player.mjs";
+import * as converged from "../variants/converged-kelly.mjs";
+import * as midPress from "../variants/mid-press.mjs";
 
-const strategies = { conviction, "dealer-log": dealer, "cover-floor": cover, "player-growth": player,
+const strategies = { conviction, original, "integer-five-chip": fiveChip, "integer-player": integerPlayer,
+  "converged-kelly": converged, "mid-press": midPress, "dealer-log": dealer, "cover-floor": cover, "player-growth": player,
   "dealer-cover": combined, "portfolio-cover": portfolio, "half-risk-dealer": halfRisk,
   "joint-kelly": jointKelly, "utility-dealer": utilityDealer, "two-card-floor": twoCardFloor, "kelly-finish": kellyFinish,
   "bridge-dealer": bridgeDealer, "integer-dealer": integerDealer, "target-endgame": targetEndgame,
@@ -44,13 +51,14 @@ function replayChanges(cases, scores, showMatches) {
   }
 }
 
-function report(label, cases, score, showMatches = false) {
+function report(label, cases, score, showMatches = false, selected = strategies) {
   if (!cases.length) throw new Error(`No eligible decks in ${label}`);
-  const baseline = cases.map((entry) => score(entry, conviction));
+  const [reference, policy] = Object.entries(selected)[0];
+  const baseline = cases.map((entry) => score(entry, policy, reference));
   console.log(`\n${label} (${cases.length} ${cases[0].opponent != null ? "matches" : "paired decks"})`);
-  console.log("strategy       higher lower tied   p10   median" + (cases[0].opponent != null ? "   opponent W/L/T" : ""));
-  for (const [name, strategy] of Object.entries(strategies)) {
-    const scores = strategy === conviction ? baseline : cases.map((entry) => score(entry, strategy));
+  console.log(`strategy vs ${reference}   higher lower tied   p10   median` + (cases[0].opponent != null ? "   opponent W/L/T" : ""));
+  for (const [name, strategy] of Object.entries(selected)) {
+    const scores = strategy === policy ? baseline : cases.map((entry) => score(entry, strategy, name));
     const higher = scores.filter((x, i) => x > baseline[i]).length;
     const lower = scores.filter((x, i) => x < baseline[i]).length;
     const tied = scores.length - higher - lower;
@@ -104,7 +112,19 @@ if (flag === "--replays" && dir) {
   const season = options[seasonAt + 1];
   if (seasonAt >= 0 && (!season || season.startsWith("--"))) throw new Error("--season requires a season name");
   const cases = verifiedMatches(dir).filter(({ match }) => seasonAt < 0 || match?.season?.name === season);
-  report(seasonAt < 0 ? "Settled ladder replays" : season, cases, ({ side, file }, strat) => replayStrategy(side, strat, file).tokens, options.includes("--matches"));
+  const choice = options.indexOf("--strategies");
+  const names = choice < 0 ? Object.keys(strategies) : (options[choice + 1] ?? "").split(",");
+  const selected = Object.fromEntries(names.map(name => {
+    if (!Object.hasOwn(strategies, name)) throw new Error(`Unknown strategy "${name}". Choose from ${Object.keys(strategies).join(", ")}`);
+    return [name, strategies[name]];
+  }));
+  const paired = [];
+  for (const entry of cases) {
+    const group = replayGroup(entry.side, selected, entry.file);
+    if (group) paired.push({ ...entry, scores: Object.fromEntries(Object.entries(group).map(([k, r]) => [k, r.tokens])) });
+  }
+  console.log(`Compatible dealer rotation: ${paired.length}/${cases.length} verified matches across ${Object.keys(selected).length} strategies`);
+  report(seasonAt < 0 ? "Settled ladder replays" : season, paired, (entry, _, name) => entry.scores[name], options.includes("--matches"), selected);
 } else {
   if (flag && flag !== "--profiles") throw new Error("Usage: node analysis/paired-bench.mjs [--profiles | --replays DIRECTORY [--matches]]");
   const rows = readFileSync(new URL("../agent/decks.jsonl", import.meta.url), "utf8").trim().split("\n")

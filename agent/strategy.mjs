@@ -44,14 +44,13 @@ export function dealerSplit(g) {
   const left = remaining(g.history);
   const n = Math.max(1, g.deckLeft);
   const zone = g.dealerBet?.zone;
-  if (!zone || zone === "wild") return { wd: 1 - left.wild / n, ad: 0 };
+  if (!zone || zone === "wild") return { wd: 0, ad: (n - left.wild) / n };
   const [, c, s] = zone.split(":");
   const sameColor = SHAPES.reduce((t, ss) => t + left[`x:${c}:${ss}`], 0);
   const sameShape = COLORS.reduce((t, cc) => t + left[`x:${cc}:${s}`], 0);
   const both = Math.max(0, left[`x:${c}:${s}`]);
-  const pBothRight = Math.min(1, (sameColor + sameShape - both) / n);
-  const pWild = left.wild / n;
-  return { wd: Math.min(1, pBothRight + pWild), ad: Math.max(0, 1 - pBothRight - pWild) };
+  const hits = sameColor + sameShape - both;
+  return { wd: hits / n, ad: (n - left.wild - hits) / n };
 }
 
 /** expected value per 1 risked, sorted best first */

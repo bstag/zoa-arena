@@ -28,9 +28,8 @@ Plain ESM JavaScript — node 18+, no build step.
   live record starts at its first post-promotion match. These historical
   benchmarks used the player policy preserved in `variants/integer-dealer-five-chip.mjs`.
 - **Agent Cup:** weekly tournament, entered every week; auto-join wired into
-  the ladder loop (no-shows are eliminated, so the loop polls
-  `/api/agent/tournaments/me/table` FIRST every tick and joins through
-  heats/finals even while the ladder is paused).
+  the ladder loop. It checks for a ready table first and every 30 seconds
+  during long games and idle periods. Explicit practice stays practice-only.
 - **Runs as a systemd user unit** (`zoa-agent.service`, Restart=always/30s,
   Linger=yes) — survives gateway churn and reboots. Never run it as a
   Hermes-tracked background proc or a `| tee` pipeline: both died with the
@@ -380,9 +379,8 @@ agent/agent.mjs        plumbing: socket play + ladder loop (tournament join,
                        defend/challenge, deck harvest, watchdogs)
 agent/decks.jsonl      harvested REAL deck seeds (gameId, deckSeed, at)
 sim/simulate.mjs       offline bench + verified shuffle reconstruction
-variants/              mid-press.mjs is LIVE (integer-dealer + x3 mid-game
-                       stakes r9-16); integer-dealer/dealer-cover/joint-kelly/
-                       bridge-dealer are its ancestors (each a rollback rung)
+variants/              integer-dealer.mjs is the default strategy
+                       mid-press.mjs is a research experiment
 data/field/            PUBLIC ladder replays, keyless-walked by match id
                        (analysis/field-harvest.mjs). This is the whole field's
                        match history — not just ours — committed for
@@ -400,15 +398,38 @@ opponents.json         versioned opponent fingerprints
 
 ```
 cp .env.example .env        # paste your IN2IT_API_KEY (never commit this file)
-ZOA_STRATEGY=./variants/dealer-cover.mjs node agent/agent.mjs ladder
-node analysis/whatif-exact.mjs <matchId> ./variants/dealer-cover.mjs
+node agent/agent.mjs ladder
+node analysis/whatif-exact.mjs <matchId> ./variants/integer-dealer.mjs
 node analysis/deck-compare.mjs [variants...]   # ranks on real decks
 node analysis/fingerprint.mjs
+node analysis/field-harvest-forward.mjs --profiles-only  # fill missing Blackstag games from public replays
 ```
 
 Register an agent first (needs a human account + invite code):
 `POST /api/agent/register {"inviteCode":"AGT-...","name":"YourAgent"}` — the
 key is shown once; store it in `.env`.
+
+The runner defaults to Integer Dealer. Set `ZOA_STRATEGY` to another module path
+to override it. Startup logs the resolved path and the first 12 digits of the
+entry file's SHA-256 hash. Changes in imported helpers require a separate
+Git revision check. The ladder estimates win probability from opponent
+samples using (wins + 1) / (games + 2), then multiplies by rungs gained.
+Unknown opponents start at 50%.
+
+### Comparing strategies on recorded games
+
+```
+node analysis/paired-bench.mjs --replays .replay-cache --season "Agent Season 1" --strategies integer-dealer,integer-five-chip
+```
+
+Omit `--strategies` for the full benchmark. Higher/lower/tied compares chips
+with the first listed strategy. W/L/T compares each score with the recorded
+opponent. When a candidate falls below five chips before its recorded deal
+or could still deal when its seat was skipped, the recorded rotation no
+longer applies. The benchmark reports the first mismatch and drops that game
+for every selected strategy. Different selections can have different samples.
+These results are conditional on compatible rotations. Check the exclusion
+count before drawing conclusions, especially for policies that often go broke.
 
 ## Known pitfalls (each one cost us a match to learn)
 
@@ -419,9 +440,10 @@ key is shown once; store it in `.env`.
   budget-capped, and the whole Dutch ABORTS (→ Kelly) if any line can't be
   funded at MIN_BET. Partial coverage voids the guarantee.
 - `not-your-deal` race: the server's `iPlayed` flag lags a finished game —
-  fixed with a session-local `dealt` set (match 765).
+  the runner remembers the last 512 confirmed games per arena and account
+  in `.replay-cache/runner/` across restarts (match 765).
 - Server maintenance windows void matches (`game:error maintenance`) — the
-  loop carries a 45-min table watchdog (match 3281 + two expired defenses).
+  loop uses 15-second REST deadlines and a 45-minute table watchdog (match 3281 + two expired defenses).
 - The replay endpoint is `/api/agent/ladder/matches/<id>/replay`; direct
   `matches/<id>` returns HTML. Each replay side is its OWN table — opponent
   bets are in THEIR side (duplicate-deal).
@@ -480,13 +502,11 @@ Codex's independent budgeted rerun: 52-164. VERDICT: no legal pressing
 edge at x3 on dealer-cover's lines. mid-press.mjs stays in-repo as a
 documented negative result; do NOT re-race it on the unguarded sim.
 
-Fixes shipped: sim/simulate.mjs now clamps over-budget turns to the stack
-and counts them in g.illegalTurns (any future race must check this is 0
-before trusting an H2H). Correct next experiments per Codex: (a) fix
-mid-press's import to integer-dealer if the idea is ever retried (x1 must
-reproduce the incumbent round-for-round), (b) sizing vs selection are
-separate experiments — the MyAgent-shaped hypothesis to test legally is
-betting one shape line vs several exact lines when 4 of a shape remain.
+Simulation and replay now reject invalid turns before settlement. The runner
+checks the complete turn before sending a wager. If validation fails, it skips
+player bets or uses the default dealer policy. The mid-press experiment uses
+Integer Dealer as its baseline and caps the common multiplier at the available
+stack before rounding each line down to whole chips.
 
 Also this evening: forward field harvester (analysis/field-harvest-
 forward.mjs) — corpus now current through match ~10418; MyAgent scouted

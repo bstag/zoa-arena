@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { challengers } from "./challengers.mjs";
 import { fileURLToPath } from "node:url";
 import { COLORS, SHAPES } from "../sim/engine.mjs";
-import { humanSeat, recordedActions, replayStrategy, verifiedMatches } from "./replay-round.mjs";
+import { humanSeat, recordedActions, replayStrategy, comparableReplay, verifiedMatches } from "./replay-round.mjs";
 import * as dealerCover from "../variants/dealer-cover.mjs";
 import * as twoCardFloor from "../variants/two-card-floor.mjs";
 import * as jointKelly from "../variants/joint-kelly.mjs";
@@ -67,35 +67,15 @@ function transformSide(side, zones, label) {
   return { ...side, rounds };
 }
 
-function checkStakes(g, bets) {
-  let used = 0;
-  for (const b of bets) {
-    if (!Number.isSafeInteger(b.amount) || b.amount < 5) throw new Error("Stake must be an integer of at least five chips");
-    used += b.amount;
-  }
-  if (used > g.players[g.you].tokens) throw new Error("Stake exceeds available chips");
-}
-
-const checked = Object.entries(strategies).map(([name, strategy]) => [name, {
-  dealerPick(g) {
-    const b = strategy.dealerPick(g);
-    if (b.amount !== 0) checkStakes(g, [b]);
-    return b;
-  },
-  bets(g) {
-    const bets = strategy.bets(g);
-    checkStakes(g, bets);
-    return bets;
-  },
-}]);
+const entries = Object.entries(strategies);
 
 function testMatch({ file, match, side, otherSide, opponent }) {
   for (const original of [side, otherSide]) assert.deepEqual(transformSide(original, mappings[0], file), original);
-  const result = Object.fromEntries(checked.map(([name]) => [name, []]));
+  const result = Object.fromEntries(entries.map(([name]) => [name, []]));
   for (const { zones } of selectMappings(match?.seed ?? file)) {
     const transformed = transformSide(side, zones, file);
     transformSide(otherSide, zones, file);
-    for (const [name, strategy] of checked) {
+    for (const [name, strategy] of entries) {
       const score = replayStrategy(transformed, strategy, file).tokens;
       result[name].push(score);
     }
@@ -106,7 +86,7 @@ function testMatch({ file, match, side, otherSide, opponent }) {
 function report(label, matches) {
   console.log(`\n${label}: ${matches.length} source matches, ${matches.length * draws} paired relabelings`);
   console.log("strategy vs reference   W/L/T   L->W/W->L   chip score higher/lower/tied   source groups better/worse/same   win-rate change (approx. 95% interval, pp)");
-  const comparisons = checked.map(([name]) => [name, checked[0][0]]);
+  const comparisons = entries.map(([name]) => [name, entries[0][0]]);
   if (!specs.length) comparisons.push(["kelly-finish", "joint-kelly"]);
   for (const [name, reference] of comparisons) {
     let wins = 0, losses = 0, ties = 0, gained = 0, conceded = 0;
@@ -140,6 +120,7 @@ function report(label, matches) {
 
 const cases = verifiedMatches(cache);
 if (!cases.length) throw new Error("No verified source matches");
-const results = cases.map(testMatch);
+const results = cases.map(entry => comparableReplay(() => testMatch(entry))).filter(Boolean);
+if (!results.length) throw new Error("No compatible source matches");
 report("All sources", results);
 for (const season of new Set(results.map((r) => r.season))) report(season, results.filter((r) => r.season === season));
