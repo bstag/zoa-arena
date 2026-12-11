@@ -1,15 +1,23 @@
 // node analysis/odd-bench.mjs data/field [synthetic deck count] [policy names...]
-import { createHash } from "node:crypto";
+import { sampleSchedule } from "./house-schedule.mjs";
+// Add --recovery to run just the second study, or --season0 for the older archive.
 import { experiments, followups } from "./odd-policies.mjs";
 import { verifiedMatches, replayStrategy, RotationMismatch } from "./replay-round.mjs";
 import { deckFromSeed } from "../sim/engine.mjs";
 import { playGame } from "../sim/simulate.mjs";
-import { remaining } from "../agent/strategy.mjs";
 
+const options = process.argv.slice(4);
+const recoveryMode = options.includes("--recovery");
+const season = options.includes("--season0") ? "Agent Season 0" : "Agent Season 1";
+const cutoffs = options.filter(x => x.startsWith("--after-id="));
+const after = cutoffs.length ? Number(cutoffs[0].slice("--after-id=".length)) : null;
+if (cutoffs.length > 1 || (after !== null && (!Number.isSafeInteger(after) || after < 1))) {
+  throw new Error("Use --after-id=NUMBER with one positive match ID");
+}
 const games = verifiedMatches(process.argv[2] ?? "data/field")
-  .filter(x => x.match?.season?.name === "Agent Season 1")
+  .filter(x => x.match?.season?.name === season && (after === null || Number(x.match.id) > after))
   .sort((a, b) => Date.parse(a.match.resolvedAt) - Date.parse(b.match.resolvedAt) || a.match.id - b.match.id);
-if (!games.length) throw new Error("No Season 1 replays");
+if (!games.length) throw new Error("No replays for " + season);
 if (new Set(games.map(x => x.match.seed)).size !== games.length) {
   console.warn("Repeated deals in the archive. Match counts are not independent samples.");
 }
@@ -17,34 +25,27 @@ const holdout = Math.ceil(games.length / 3);
 const synthetic = Number(process.argv[3] ?? 0);
 if (!Number.isSafeInteger(synthetic) || synthetic < 0) throw new Error("Invalid synthetic count");
 
-// Approximate seat behavior from Season 0. House randomness is independent of
-// shuffle, identical for competing policies, and never passed to a strategy.
-function sampleSchedule(index, cards) {
-  const random = (i, draw) => createHash("sha256").update(`house-odd-v1/${index}/${i}/${draw}`)
-    .digest().readUInt32BE() / 2 ** 32;
-  return cards.map((_, i) => {
-    const dealerSeat = i % 4;
-    if (!dealerSeat) return { dealerSeat };
-    const left = remaining(cards.slice(0, i));
-    const all = Object.keys(left).filter(z => z !== "wild");
-    const live = all.filter(z => left[z]);
-    const pool = dealerSeat !== 1 && random(i, 0) < 0.15 ? all : live;
-    const zone = live.length ? pool[Math.floor(random(i, 1) * pool.length)] : "wild";
-    return { dealerSeat, dealerBet: { zone, amount: 5 } };
-  });
-}
-
-const policies = { ...experiments, ...followups };
-const chosen = process.argv.slice(4);
+const policies = recoveryMode
+  ? { control: experiments.control, ...((await import("./recovery-policies.mjs")).recovery),
+      "braked-chase": followups["braked-chase"], "reserve-50": followups["reserve-50"] }
+  : { ...experiments, ...followups };
+const chosen = options.filter(x => x !== "--recovery" && x !== "--season0" && !cutoffs.includes(x));
 const names = chosen.length ? [...new Set(["control", ...chosen])] : Object.keys(policies);
 for (const name of names) if (!Object.hasOwn(policies, name)) throw new Error("Unknown policy " + name);
 const records = [];
+function observe(row, name, run) {
+  row.scores[name] = run.tokens;
+  if (!recoveryMode) return;
+  row.after12 ??= {};
+  row.after12[name] = run.trace[11].tokens;
+  if (name === "control") row.before9 = run.trace[7].tokens;
+}
 for (const [i, { side, opponent, file, match }] of games.entries()) {
   const row = { batch: i < games.length - holdout ? "earlier" : "later", id: match.id, opponent, scores: {} };
   for (const name of names) {
     const policy = policies[name];
     try {
-      row.scores[name] = replayStrategy(side, policy, file).tokens;
+      observe(row, name, replayStrategy(side, policy, file));
     } catch (error) {
       if (!(error instanceof RotationMismatch)) throw error;
       row.scores[name] = null;
@@ -54,14 +55,14 @@ for (const [i, { side, opponent, file, match }] of games.entries()) {
 }
 
 for (let i = 0; i < synthetic; i++) {
-  const seed = "odd-v1-shuffle-" + i;
-  const schedule = sampleSchedule(i, deckFromSeed(seed));
-  const scores = {};
+  const seed = (recoveryMode ? "recovery-check-v1-" : "odd-v1-shuffle-") + i;
+  const schedule = sampleSchedule(recoveryMode ? "recovery-" + i : i, deckFromSeed(seed));
+  const row = { batch: "synthetic", id: seed, scores: {} };
   for (const name of names) {
     const policy = policies[name];
-    scores[name] = playGame(seed, policy, 4, 0, schedule).tokens;
+    observe(row, name, playGame(seed, policy, 4, 0, schedule));
   }
-  records.push({ batch: "synthetic", id: seed, scores });
+  records.push(row);
 }
 
 function summary(rows, name) {
