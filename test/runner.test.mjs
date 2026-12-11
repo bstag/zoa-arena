@@ -86,6 +86,16 @@ test("replay collection retries incomplete data, deduplicates polls, and reuses 
   assert.equal(fetch.mock.callCount(), 2);
 });
 
+test("replay collection stops retrying persistent HTTP 403/404 responses after three attempts", async (t) => {
+  const cache = join(dir, "archive-403");
+  const errors = [];
+  const fetch = t.mock.method(globalThis, "fetch", async () => ({ ok: false, status: 403 }));
+  const collect = replayRecorder(cache, "https://fixture.invalid", {}, (msg) => errors.push(msg));
+  for (let i = 0; i < 5; i++) await collect([{ id: 12860 }]);
+  assert.equal(fetch.mock.callCount(), 3);
+  assert.match(errors[2], /HTTP 403 \(giving up after 3 attempts\)/);
+});
+
 test("profiles use each opening stack, the opponent's own seat and the match resolution time", () => {
   const rounds = Array.from({ length: 19 }, (_, i) => ({
     round: i + 1, dealerSeat: 2, bets: [], tokens: [250, 250], deltas: {},
