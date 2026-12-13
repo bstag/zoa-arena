@@ -3,3 +3,11 @@
 node_modules/
 __pycache__/
 .replay-cache/
+/opening-history.json
+/opening-history.json.tmp
+/analysis/adaptive-losses.csv
+/analysis/consistent-ids.json
+/analysis/*-replay-evidence.csv
+/analysis/*-replay-review.md
+/ledger.json
+/short.json
