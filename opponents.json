@@ -7518,76 +7518,6 @@
  },
  "Feymarl": {
   "samples": {
-   "10772": {
-    "matchId": 10772,
-    "at": "2026-12-08T11:30:11.328Z",
-    "won": false,
-    "score": 22093995,
-    "stakeBasis": "opening",
-    "dealerRounds": 5,
-    "betRounds": 12,
-    "sitRounds": 2,
-    "dealerStakes": [
-     0.36,
-     0.5487804878048781,
-     0.5022026431718062,
-     0.6,
-     1
-    ],
-    "betStakes": [
-     0.011627906976744186,
-     0.03529411764705882,
-     0.05813953488372093,
-     0.08024691358024691,
-     0.9120879120879121,
-     0.9908424908424909,
-     0.6320109439124487,
-     0.698949291914116,
-     1,
-     0.9996612083568606,
-     1,
-     1
-    ],
-    "endStakes": [
-     1,
-     0.9996612083568606,
-     1,
-     1,
-     1
-    ],
-    "earlyStakes": [
-     0.36,
-     0.011627906976744186,
-     0.03529411764705882,
-     0.5487804878048781,
-     0.05813953488372093,
-     0.08024691358024691,
-     0.5022026431718062,
-     0.9120879120879121,
-     0.9908424908424909,
-     0.6320109439124487,
-     0.6,
-     0.698949291914116
-    ],
-    "lines": [
-     1,
-     1,
-     1,
-     1,
-     9,
-     8,
-     7,
-     5,
-     5,
-     4,
-     2,
-     1
-    ],
-    "zones": {
-     "wild": 10,
-     "x": 35
-    }
-   },
    "10936": {
     "matchId": 10936,
     "at": "2026-12-08T15:32:05.667Z",
@@ -8182,22 +8112,84 @@
      "ad": 1,
      "x": 26
     }
+   },
+   "15006": {
+    "matchId": 15006,
+    "at": "2026-12-13T01:36:52.911Z",
+    "won": true,
+    "score": 451935,
+    "stakeBasis": "opening",
+    "dealerRounds": 5,
+    "betRounds": 9,
+    "sitRounds": 5,
+    "dealerStakes": [
+     0.34,
+     0.42424242424242425,
+     0.6470588235294118,
+     0.6493506493506493,
+     0.24962330487192366
+    ],
+    "betStakes": [
+     0.10526315789473684,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "endStakes": [
+     1,
+     1,
+     0.24962330487192366,
+     1,
+     1
+    ],
+    "earlyStakes": [
+     0.34,
+     0.42424242424242425,
+     0.10526315789473684,
+     0.6470588235294118,
+     1,
+     1,
+     1,
+     0.6493506493506493,
+     1
+    ],
+    "lines": [
+     1,
+     3,
+     8,
+     7,
+     6,
+     5,
+     4,
+     2,
+     1
+    ],
+    "zones": {
+     "ad": 2,
+     "x": 31,
+     "wild": 4
+    }
    }
   },
   "summary": {
    "matches": 10,
-   "theirWinRateVsUs": 30,
-   "avgScoreVsUs": 12830048,
-   "dealerStakePct": 56.2,
-   "betStakePct": 78.5,
-   "earlyStakePct": 59.5,
-   "endStakePct": 96.1,
-   "sitRate": 25,
-   "linesPerRound": 3.21,
+   "theirWinRateVsUs": 40,
+   "avgScoreVsUs": 10665842,
+   "dealerStakePct": 54.8,
+   "betStakePct": 81.5,
+   "earlyStakePct": 62,
+   "endStakePct": 94.6,
+   "sitRate": 27.1,
+   "linesPerRound": 3.15,
    "zonePref": {
-    "wild": 77,
-    "x": 352,
-    "ad": 12,
+    "x": 348,
+    "wild": 71,
+    "ad": 14,
     "c": 6,
     "wd": 2
    },
@@ -9358,68 +9350,6 @@
  },
  "Eva": {
   "samples": {
-   "7306": {
-    "matchId": 7306,
-    "at": "2026-12-04T18:58:49.448Z",
-    "won": false,
-    "score": 9292195,
-    "stakeBasis": "opening",
-    "dealerRounds": 5,
-    "betRounds": 9,
-    "sitRounds": 5,
-    "dealerStakes": [
-     0.36,
-     0.4375,
-     0.3829787234042553,
-     0.6204620462046204,
-     0.6177292692666045
-    ],
-    "betStakes": [
-     0.0784313725490196,
-     0.963855421686747,
-     0.989010989010989,
-     0.972972972972973,
-     0.9985272459499264,
-     0.9967845659163987,
-     1,
-     1,
-     1
-    ],
-    "endStakes": [
-     0.9967845659163987,
-     1,
-     0.6177292692666045,
-     1,
-     1
-    ],
-    "earlyStakes": [
-     0.36,
-     0.4375,
-     0.0784313725490196,
-     0.3829787234042553,
-     0.963855421686747,
-     0.989010989010989,
-     0.972972972972973,
-     0.6204620462046204,
-     0.9985272459499264
-    ],
-    "lines": [
-     1,
-     10,
-     9,
-     8,
-     6,
-     5,
-     4,
-     2,
-     1
-    ],
-    "zones": {
-     "ad": 1,
-     "x": 39,
-     "wild": 6
-    }
-   },
    "9386": {
     "matchId": 9386,
     "at": "2026-12-07T00:54:41.073Z",
@@ -9977,23 +9907,88 @@
      "s": 3,
      "wild": 3
     }
+   },
+   "14661": {
+    "matchId": 14661,
+    "at": "2026-12-12T16:32:40.575Z",
+    "won": false,
+    "score": 414480,
+    "stakeBasis": "opening",
+    "dealerRounds": 5,
+    "betRounds": 10,
+    "sitRounds": 4,
+    "dealerStakes": [
+     0.36,
+     0.46875,
+     0.5882352941176471,
+     0.8135593220338984,
+     0.6176798661461238
+    ],
+    "betStakes": [
+     0.058823529411764705,
+     0.8125,
+     0.8648648648648649,
+     0.9473684210526315,
+     0.9130434782608695,
+     0.9866220735785953,
+     0.996316758747698,
+     1,
+     0.9992706053975201,
+     1
+    ],
+    "endStakes": [
+     0.996316758747698,
+     1,
+     0.6176798661461238,
+     0.9992706053975201,
+     1
+    ],
+    "earlyStakes": [
+     0.36,
+     0.46875,
+     0.058823529411764705,
+     0.8125,
+     0.5882352941176471,
+     0.8648648648648649,
+     0.9473684210526315,
+     0.9130434782608695,
+     0.8135593220338984,
+     0.9866220735785953
+    ],
+    "lines": [
+     1,
+     5,
+     8,
+     7,
+     6,
+     5,
+     4,
+     4,
+     2,
+     1
+    ],
+    "zones": {
+     "wild": 10,
+     "x": 32,
+     "ad": 1
+    }
    }
   },
   "summary": {
    "matches": 10,
    "theirWinRateVsUs": 20,
-   "avgScoreVsUs": 6775051,
-   "dealerStakePct": 49.6,
-   "betStakePct": 77.2,
-   "earlyStakePct": 58.9,
+   "avgScoreVsUs": 5887279,
+   "dealerStakePct": 50.4,
+   "betStakePct": 77,
+   "earlyStakePct": 59.3,
    "endStakePct": 87.3,
-   "sitRate": 36.4,
-   "linesPerRound": 2.66,
+   "sitRate": 35.7,
+   "linesPerRound": 2.64,
    "zonePref": {
+    "wild": 66,
     "ad": 14,
-    "x": 280,
-    "wild": 62,
     "s": 7,
+    "x": 273,
     "c": 7,
     "wd": 2
    },
@@ -11850,64 +11845,6 @@
  },
  "pokka-agent": {
   "samples": {
-   "6721": {
-    "matchId": 6721,
-    "at": "2026-12-04T04:40:30.162Z",
-    "won": false,
-    "score": 744708,
-    "stakeBasis": "opening",
-    "dealerRounds": 5,
-    "betRounds": 8,
-    "sitRounds": 6,
-    "dealerStakes": [
-     0.276,
-     0.2689075630252101,
-     0.29195402298850576,
-     0.46473779385171793,
-     0.4362121212121212
-    ],
-    "betStakes": [
-     0.2922077922077922,
-     0.9908536585365854,
-     0.9922680412371134,
-     0.993439550140581,
-     0.9944640161046804,
-     1,
-     0.9953066839294384,
-     0.9998818455721629
-    ],
-    "endStakes": [
-     0.9944640161046804,
-     1,
-     0.4362121212121212,
-     0.9953066839294384,
-     0.9998818455721629
-    ],
-    "earlyStakes": [
-     0.276,
-     0.2689075630252101,
-     0.29195402298850576,
-     0.2922077922077922,
-     0.9908536585365854,
-     0.9922680412371134,
-     0.46473779385171793,
-     0.993439550140581
-    ],
-    "lines": [
-     9,
-     9,
-     8,
-     6,
-     5,
-     4,
-     2,
-     1
-    ],
-    "zones": {
-     "x": 39,
-     "wild": 5
-    }
-   },
    "9185": {
     "matchId": 9185,
     "at": "2026-12-06T18:38:19.380Z",
@@ -12488,26 +12425,97 @@
      "x": 30,
      "s": 2
     }
+   },
+   "14921": {
+    "matchId": 14921,
+    "at": "2026-12-13T00:13:53.019Z",
+    "won": false,
+    "score": 1329801,
+    "stakeBasis": "opening",
+    "dealerRounds": 5,
+    "betRounds": 10,
+    "sitRounds": 4,
+    "dealerStakes": [
+     0.276,
+     0.33980582524271846,
+     0.36036036036036034,
+     0.19493006993006992,
+     0.5799351478824801
+    ],
+    "betStakes": [
+     0.027624309392265192,
+     0.9926470588235294,
+     0.9980430528375733,
+     1,
+     1,
+     0.996742671009772,
+     0.99644128113879,
+     0.9994597514856834,
+     0.9999545061644147,
+     1
+    ],
+    "endStakes": [
+     0.99644128113879,
+     0.9994597514856834,
+     0.5799351478824801,
+     0.9999545061644147,
+     1
+    ],
+    "earlyStakes": [
+     0.276,
+     0.027624309392265192,
+     0.33980582524271846,
+     0.9926470588235294,
+     0.36036036036036034,
+     0.9980430528375733,
+     1,
+     1,
+     0.19493006993006992,
+     0.996742671009772
+    ],
+    "lines": [
+     1,
+     3,
+     10,
+     4,
+     8,
+     6,
+     5,
+     4,
+     2,
+     1
+    ],
+    "zones": {
+     "wild": 1,
+     "x": 40,
+     "s": 1,
+     "ad": 2
+    }
    }
   },
   "summary": {
    "matches": 10,
    "theirWinRateVsUs": 10,
-   "avgScoreVsUs": 9369897,
-   "dealerStakePct": 40.7,
-   "betStakePct": 73.2,
-   "earlyStakePct": 50.3,
-   "endStakePct": 89.7,
-   "sitRate": 28.6,
+   "avgScoreVsUs": 9428406,
+   "dealerStakePct": 40.8,
+   "betStakePct": 73.5,
+   "earlyStakePct": 50.9,
+   "endStakePct": 90,
+   "sitRate": 27.1,
    "linesPerRound": 2.88,
    "zonePref": {
-    "x": 319,
-    "wild": 78,
+    "wild": 74,
+    "x": 320,
     "c": 3,
-    "s": 3
+    "s": 4,
+    "ad": 2
    },
    "class": "overbetter",
-   "drift": null
+   "drift": {
+    "field": "sitRate",
+    "oldPct": 35.7,
+    "newPct": 18.6
+   }
   }
  },
  "MIXProbability": {
@@ -17191,31 +17199,76 @@
      "s": 5,
      "wd": 3
     }
+   },
+   "14603": {
+    "matchId": 14603,
+    "at": "2026-12-12T15:19:53.009Z",
+    "won": false,
+    "score": 3252,
+    "stakeBasis": "opening",
+    "dealerRounds": 5,
+    "betRounds": 3,
+    "sitRounds": 11,
+    "dealerStakes": [
+     0.372,
+     0.4576271186440678,
+     0.6342182890855457,
+     0.08054123711340207,
+     0.0804661487236404
+    ],
+    "betStakes": [
+     0.03184713375796178,
+     0.03289473684210526,
+     0.557991513437058
+    ],
+    "endStakes": [
+     0.0804661487236404
+    ],
+    "earlyStakes": [
+     0.372,
+     0.03184713375796178,
+     0.03289473684210526,
+     0.4576271186440678,
+     0.6342182890855457,
+     0.557991513437058,
+     0.08054123711340207
+    ],
+    "lines": [
+     1,
+     1,
+     5
+    ],
+    "zones": {
+     "wild": 2,
+     "ad": 1,
+     "c": 1,
+     "x": 3
+    }
    }
   },
   "summary": {
-   "matches": 4,
+   "matches": 5,
    "theirWinRateVsUs": 0,
-   "avgScoreVsUs": 3998691,
-   "dealerStakePct": 47.4,
-   "betStakePct": 77.3,
-   "earlyStakePct": 51.6,
-   "endStakePct": 92,
-   "sitRate": 46.4,
-   "linesPerRound": 3,
+   "avgScoreVsUs": 3199603,
+   "dealerStakePct": 44.4,
+   "betStakePct": 72.1,
+   "earlyStakePct": 48,
+   "endStakePct": 87.3,
+   "sitRate": 52.9,
+   "linesPerRound": 2.5,
    "zonePref": {
-    "wild": 10,
-    "c": 15,
-    "x": 117,
+    "wild": 12,
+    "c": 16,
+    "x": 120,
     "s": 15,
-    "ad": 5,
+    "ad": 6,
     "wd": 6
    },
    "class": "overbetter",
    "drift": {
     "field": "dealerStakePct",
     "oldPct": 55.3,
-    "newPct": 39.5
+    "newPct": 37.2
    }
   }
  },
@@ -17616,68 +17669,6 @@
  },
  "Jimmy": {
   "samples": {
-   "7190": {
-    "matchId": 7190,
-    "at": "2026-12-04T15:12:40.785Z",
-    "won": false,
-    "score": 28561929,
-    "stakeBasis": "opening",
-    "dealerRounds": 5,
-    "betRounds": 9,
-    "sitRounds": 5,
-    "dealerStakes": [
-     0.276,
-     0.34285714285714286,
-     0.3485576923076923,
-     0.6096418732782369,
-     1
-    ],
-    "betStakes": [
-     1,
-     1,
-     1,
-     1,
-     1,
-     1,
-     1,
-     1,
-     1
-    ],
-    "endStakes": [
-     1,
-     1,
-     1,
-     1,
-     1
-    ],
-    "earlyStakes": [
-     0.276,
-     0.34285714285714286,
-     1,
-     0.3485576923076923,
-     1,
-     1,
-     1,
-     0.6096418732782369,
-     1
-    ],
-    "lines": [
-     5,
-     9,
-     8,
-     7,
-     5,
-     4,
-     4,
-     2,
-     1
-    ],
-    "zones": {
-     "x": 37,
-     "wild": 7,
-     "ad": 1
-    }
-   },
    "9448": {
     "matchId": 9448,
     "at": "2026-12-07T02:07:53.609Z",
@@ -18196,30 +18187,84 @@
      "x": 33,
      "ad": 1
     }
+   },
+   "14619": {
+    "matchId": 14619,
+    "at": "2026-12-12T15:43:44.398Z",
+    "won": false,
+    "score": 2280003,
+    "stakeBasis": "opening",
+    "dealerRounds": 5,
+    "betRounds": 8,
+    "sitRounds": 6,
+    "dealerStakes": [
+     0.276,
+     0.26519337016574585,
+     0.3458646616541353,
+     0.31457431457431456,
+     1
+    ],
+    "betStakes": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "endStakes": [
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "earlyStakes": [
+     0.276,
+     0.26519337016574585,
+     0.3458646616541353,
+     1,
+     1,
+     1,
+     0.31457431457431456,
+     1
+    ],
+    "lines": [
+     5,
+     9,
+     8,
+     6,
+     5,
+     4,
+     2,
+     1
+    ],
+    "zones": {
+     "x": 39,
+     "ad": 1
+    }
    }
   },
   "summary": {
    "matches": 10,
    "theirWinRateVsUs": 60,
-   "avgScoreVsUs": 20614379,
-   "dealerStakePct": 43.6,
-   "betStakePct": 94.2,
-   "earlyStakePct": 63.4,
+   "avgScoreVsUs": 17986186,
+   "dealerStakePct": 42.8,
+   "betStakePct": 94.1,
+   "earlyStakePct": 62.5,
    "endStakePct": 95.3,
-   "sitRate": 42.9,
-   "linesPerRound": 2.77,
+   "sitRate": 43.6,
+   "linesPerRound": 2.74,
    "zonePref": {
-    "x": 336,
-    "wild": 44,
-    "ad": 4,
-    "c": 4
+    "x": 338,
+    "wild": 37,
+    "c": 4,
+    "ad": 4
    },
    "class": "overbetter",
-   "drift": {
-    "field": "sitRate",
-    "oldPct": 37.1,
-    "newPct": 48.6
-   }
+   "drift": null
   }
  },
  "GameMoneyPro": {
@@ -21212,26 +21257,100 @@
      "x": 32,
      "wild": 8
     }
+   },
+   "14952": {
+    "matchId": 14952,
+    "at": "2026-12-13T01:20:35.207Z",
+    "won": false,
+    "score": 24321,
+    "stakeBasis": "opening",
+    "dealerRounds": 5,
+    "betRounds": 12,
+    "sitRounds": 2,
+    "dealerStakes": [
+     0.368,
+     0.5490196078431373,
+     0.6363636363636364,
+     0.6363636363636364,
+     0.5796645702306079
+    ],
+    "betStakes": [
+     0.03164556962025317,
+     0.07246376811594203,
+     0.078125,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "endStakes": [
+     1,
+     1,
+     0.5796645702306079,
+     1,
+     1
+    ],
+    "earlyStakes": [
+     0.368,
+     0.03164556962025317,
+     0.5490196078431373,
+     0.07246376811594203,
+     0.078125,
+     1,
+     0.6363636363636364,
+     1,
+     1,
+     1,
+     0.6363636363636364,
+     1
+    ],
+    "lines": [
+     1,
+     1,
+     1,
+     10,
+     8,
+     8,
+     7,
+     5,
+     4,
+     4,
+     2,
+     1
+    ],
+    "zones": {
+     "wild": 10,
+     "x": 42
+    }
    }
   },
   "summary": {
-   "matches": 3,
-   "theirWinRateVsUs": 33,
-   "avgScoreVsUs": 77267172,
-   "dealerStakePct": 43,
-   "betStakePct": 83.5,
-   "earlyStakePct": 57.3,
-   "endStakePct": 86.6,
-   "sitRate": 40.5,
-   "linesPerRound": 3.29,
+   "matches": 4,
+   "theirWinRateVsUs": 25,
+   "avgScoreVsUs": 57956459,
+   "dealerStakePct": 46.1,
+   "betStakePct": 81.2,
+   "earlyStakePct": 58.7,
+   "endStakePct": 87.8,
+   "sitRate": 33.9,
+   "linesPerRound": 3.39,
    "zonePref": {
     "c": 7,
-    "wild": 16,
-    "x": 111,
+    "wild": 26,
+    "x": 153,
     "s": 4
    },
    "class": "overbetter",
-   "drift": null
+   "drift": {
+    "field": "dealerStakePct",
+    "oldPct": 38.4,
+    "newPct": 53.8
+   }
   }
  },
  "Mitsuki0312": {
@@ -23407,21 +23526,79 @@
      "wild": 5,
      "x": 36
     }
+   },
+   "14724": {
+    "matchId": 14724,
+    "at": "2026-12-12T18:06:17.731Z",
+    "won": false,
+    "score": 3130996,
+    "stakeBasis": "opening",
+    "dealerRounds": 5,
+    "betRounds": 8,
+    "sitRounds": 6,
+    "dealerStakes": [
+     0.368,
+     0.45569620253164556,
+     0.7441860465116279,
+     0.8106060606060606,
+     0.617486770397283
+    ],
+    "betStakes": [
+     0.9953271028037384,
+     1,
+     1,
+     1,
+     0.9994775339602926,
+     1,
+     1,
+     1
+    ],
+    "endStakes": [
+     0.9994775339602926,
+     1,
+     0.617486770397283,
+     1,
+     1
+    ],
+    "earlyStakes": [
+     0.368,
+     0.45569620253164556,
+     0.7441860465116279,
+     0.9953271028037384,
+     1,
+     1,
+     0.8106060606060606,
+     1
+    ],
+    "lines": [
+     9,
+     8,
+     7,
+     5,
+     4,
+     4,
+     2,
+     1
+    ],
+    "zones": {
+     "wild": 6,
+     "x": 34
+    }
    }
   },
   "summary": {
-   "matches": 4,
-   "theirWinRateVsUs": 75,
-   "avgScoreVsUs": 12728020,
-   "dealerStakePct": 55.6,
-   "betStakePct": 97.7,
-   "earlyStakePct": 74.8,
+   "matches": 5,
+   "theirWinRateVsUs": 60,
+   "avgScoreVsUs": 10808615,
+   "dealerStakePct": 56.5,
+   "betStakePct": 98.1,
+   "earlyStakePct": 75.8,
    "endStakePct": 92.2,
    "sitRate": 42.9,
-   "linesPerRound": 2.93,
+   "linesPerRound": 2.91,
    "zonePref": {
-    "wild": 15,
-    "x": 149
+    "wild": 21,
+    "x": 183
    },
    "class": "overbetter",
    "drift": null
@@ -24367,23 +24544,88 @@
      "ad": 3,
      "x": 51
     }
+   },
+   "15019": {
+    "matchId": 15019,
+    "at": "2026-12-13T01:51:53.027Z",
+    "won": true,
+    "score": 335412,
+    "stakeBasis": "opening",
+    "dealerRounds": 5,
+    "betRounds": 10,
+    "sitRounds": 4,
+    "dealerStakes": [
+     0.372,
+     0.47058823529411764,
+     0.5217391304347826,
+     0.4217687074829932,
+     1
+    ],
+    "betStakes": [
+     0.08280254777070063,
+     0.05555555555555555,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "endStakes": [
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "earlyStakes": [
+     0.372,
+     0.08280254777070063,
+     0.47058823529411764,
+     0.05555555555555555,
+     0.5217391304347826,
+     1,
+     1,
+     1,
+     0.4217687074829932,
+     1
+    ],
+    "lines": [
+     1,
+     1,
+     8,
+     9,
+     8,
+     6,
+     5,
+     4,
+     2,
+     1
+    ],
+    "zones": {
+     "ad": 1,
+     "wild": 4,
+     "x": 40
+    }
    }
   },
   "summary": {
-   "matches": 3,
-   "theirWinRateVsUs": 67,
-   "avgScoreVsUs": 51743237,
-   "dealerStakePct": 60.7,
-   "betStakePct": 80.2,
-   "earlyStakePct": 62.3,
+   "matches": 4,
+   "theirWinRateVsUs": 75,
+   "avgScoreVsUs": 38891281,
+   "dealerStakePct": 59.4,
+   "betStakePct": 80.5,
+   "earlyStakePct": 61.6,
    "endStakePct": 100,
-   "sitRate": 21.4,
-   "linesPerRound": 3.38,
+   "sitRate": 23.2,
+   "linesPerRound": 3.34,
    "zonePref": {
-    "wild": 29,
-    "ad": 4,
+    "wild": 33,
+    "ad": 5,
     "s": 3,
-    "x": 106
+    "x": 146
    },
    "class": "overbetter",
    "drift": null
@@ -25077,22 +25319,90 @@
      "s": 1,
      "x": 1
     }
+   },
+   "14716": {
+    "matchId": 14716,
+    "at": "2026-12-12T17:46:58.101Z",
+    "won": true,
+    "score": 455807,
+    "stakeBasis": "opening",
+    "dealerRounds": 5,
+    "betRounds": 10,
+    "sitRounds": 4,
+    "dealerStakes": [
+     0.404,
+     0.5038910505836576,
+     0.5534391534391534,
+     0.6632996632996633,
+     0.6391752577319587
+    ],
+    "betStakes": [
+     0.13716814159292035,
+     0.08430232558139535,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "endStakes": [
+     1,
+     1,
+     0.6391752577319587,
+     1,
+     1
+    ],
+    "earlyStakes": [
+     0.404,
+     0.13716814159292035,
+     0.5038910505836576,
+     0.08430232558139535,
+     0.5534391534391534,
+     1,
+     1,
+     1,
+     0.6632996632996633,
+     1
+    ],
+    "lines": [
+     1,
+     1,
+     7,
+     9,
+     8,
+     6,
+     5,
+     4,
+     2,
+     1
+    ],
+    "zones": {
+     "ad": 2,
+     "c": 1,
+     "x": 39,
+     "wild": 2
+    }
    }
   },
   "summary": {
-   "matches": 1,
-   "theirWinRateVsUs": 0,
-   "avgScoreVsUs": 7590,
-   "dealerStakePct": 22.1,
-   "betStakePct": 45.4,
-   "earlyStakePct": 18.6,
-   "endStakePct": 69.2,
-   "sitRate": 64.3,
-   "linesPerRound": 0.36,
+   "matches": 2,
+   "theirWinRateVsUs": 50,
+   "avgScoreVsUs": 231699,
+   "dealerStakePct": 38.7,
+   "betStakePct": 70,
+   "earlyStakePct": 45,
+   "endStakePct": 84,
+   "sitRate": 46.4,
+   "linesPerRound": 1.75,
    "zonePref": {
-    "ad": 3,
+    "ad": 5,
     "s": 1,
-    "x": 1
+    "x": 40,
+    "c": 1,
+    "wild": 2
    },
    "class": null,
    "drift": null
@@ -25162,22 +25472,96 @@
      "wild": 2,
      "c": 2
     }
+   },
+   "15030": {
+    "matchId": 15030,
+    "at": "2026-12-13T02:05:27.532Z",
+    "won": false,
+    "score": 66104115,
+    "stakeBasis": "opening",
+    "dealerRounds": 5,
+    "betRounds": 13,
+    "sitRounds": 1,
+    "dealerStakes": [
+     0.372,
+     0.47096774193548385,
+     0.6414342629482072,
+     0.8095693779904306,
+     1
+    ],
+    "betStakes": [
+     0.12101910828025478,
+     0.2536231884057971,
+     0.1461794019933555,
+     0.07641196013289037,
+     0.4136690647482014,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "endStakes": [
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "earlyStakes": [
+     0.372,
+     0.12101910828025478,
+     0.2536231884057971,
+     0.47096774193548385,
+     0.1461794019933555,
+     0.07641196013289037,
+     0.4136690647482014,
+     0.6414342629482072,
+     1,
+     1,
+     1,
+     0.8095693779904306,
+     1
+    ],
+    "lines": [
+     2,
+     2,
+     2,
+     1,
+     10,
+     8,
+     7,
+     6,
+     4,
+     3,
+     3,
+     1,
+     1
+    ],
+    "zones": {
+     "wild": 13,
+     "ad": 3,
+     "x": 34
+    }
    }
   },
   "summary": {
-   "matches": 1,
-   "theirWinRateVsUs": 100,
-   "avgScoreVsUs": 2327919,
-   "dealerStakePct": 48.7,
-   "betStakePct": 89.7,
-   "earlyStakePct": 66.8,
-   "endStakePct": 90,
-   "sitRate": 35.7,
-   "linesPerRound": 2.36,
+   "matches": 2,
+   "theirWinRateVsUs": 50,
+   "avgScoreVsUs": 34216017,
+   "dealerStakePct": 57.3,
+   "betStakePct": 77.7,
+   "earlyStakePct": 60.5,
+   "endStakePct": 95,
+   "sitRate": 21.4,
+   "linesPerRound": 2.96,
    "zonePref": {
-    "ad": 3,
-    "x": 26,
-    "wild": 2,
+    "ad": 6,
+    "x": 60,
+    "wild": 15,
     "c": 2
    },
    "class": null,
