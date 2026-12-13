@@ -40,6 +40,15 @@ const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 log(`strategy: ${fileURLToPath(stratPath)} (entry SHA256 ${digest(readFileSync(stratPath))}, ${override ? "override" : "default"})`);
 const recordRecent = replayRecorder(join(HERE, "..", ".replay-cache"), BASE, { authorization: `Bearer ${KEY}` }, log);
 
+// Optional observation only. Never pass its output to playTable.
+let observer;
+if (process.env.ZOA_OPENING_SHADOW === "1") {
+  try {
+    const { createObserver } = await import("../analysis/opening-observer.mjs");
+    observer = createObserver(JSON.parse(readFileSync(join(HERE, "..", "opening-history.json"), "utf8")));
+  } catch { log("Opening observer unavailable; continuing normally"); }
+}
+
 async function api(path, body) {
   const r = await fetch(BASE + path, {
     signal: AbortSignal.timeout(15_000),
@@ -213,6 +222,7 @@ async function ladderOnce() {
   const m = await api("/api/agent/ladder/matches");
   for (const inc of m.incoming || []) {
     const r = await api(`/api/agent/ladder/matches/${inc.id}/accept`, {});
+    if (r.status === 200 && !r.error) observer?.accepted(inc);
     log(`accepted challenge ${inc.id} from ${inc.opponent?.name} (${inc.stakeChips} chips): ${r.status === 200 ? "sealed" : r.error}`);
   }
   const again = await api("/api/agent/ladder/matches");
@@ -220,6 +230,10 @@ async function ladderOnce() {
   for (const id of again.toPlay || []) {
     if (cupTask) return cupTask;
     if (dealt.has(String(id))) { log(`match ${id}: already dealt, waiting for settle`); continue; }
+    if (observer) {
+      try { log("Opening shadow", JSON.stringify(observer.preview(id))); }
+      catch { log("Opening preview unavailable"); }
+    }
     log(`dealing my half of match ${id}`);
     try { await playOnce(id, () => ladderHalf(id)); } catch (e) { log(`match ${id}: ${e.message}`); }
   }
@@ -242,6 +256,7 @@ async function ladderOnce() {
     const score = (t) => pWin(t) * gain(t);
     const t = [...fresh.me.targets].sort((a, b) => score(b) - score(a) || a.rank - b.rank)[0];
     const c = await api("/api/agent/ladder/challenge", { defenderId: t.userId });
+    if (c.id && !c.error) observer?.challenged(c.id, t);
     log(c.id ? `challenged ${t.name} (rung ${t.rank}${t.house ? ", house" : ""}, pWin ${(pWin(t) * 100).toFixed(0)}%, gain ${gain(t)}) — match ${c.id}` : `challenge refused: ${c.error}`);
     return "challenged";
   }
