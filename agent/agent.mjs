@@ -277,10 +277,12 @@ async function canHarvest() {
   }
 
   const me = await api("/api/agent/me");
-  const count = me.usage?.games ?? me.gamesToday;
+  // Dec 2026 API: me.limits.{gamesPerDay,gamesToday}; older: me.usage.games / me.gamesToday
+  const count = me.limits?.gamesToday ?? me.usage?.games ?? me.gamesToday;
+  const cap = Number.isInteger(me.limits?.gamesPerDay) ? me.limits.gamesPerDay : 96;
   const used = typeof count === "string" && /^\d+$/.test(count) ? Number(count) : count;
   if (!Number.isInteger(used) || used < 0) throw new Error("missing or invalid daily game usage");
-  if (96 - used - 1 < 12) return false;
+  if (cap - used - 1 < 12) return false;
 
   const today = new Date().toISOString().slice(0, 10);
   const rows = readFileSync(join(HERE, "decks.jsonl"), "utf8").split("\n").filter(Boolean);
