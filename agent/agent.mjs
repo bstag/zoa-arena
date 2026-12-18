@@ -5,7 +5,10 @@
    node agent.mjs practice   house tables forever
    node agent.mjs both       one practice game, then the ladder loop
 
-   Set IN2IT_API_KEY in .env next to this file (or export it). */
+   Set IN2IT_API_KEY in .env next to this file (or export it).
+   ZOA_TABLE_FILLER=1 plays open-table games whenever the ladder is idle
+   (monthly agent board); =dry only logs the decision. Shares the harvest
+   budget guards. */
 import io from "socket.io-client";
 import { checkBets, checkDealer } from "./wagers.mjs";
 import { dealerPick as fallbackDealer } from "./strategy.mjs";
@@ -284,6 +287,24 @@ async function canHarvest() {
   return rows.filter((row) => JSON.parse(row).at.startsWith(today)).length < 24;
 }
 
+// Monthly agent board filler: open-table games only while the live ladder has
+// nothing for us to do ("waiting" = no targets, "busy" = our outgoing
+// challenge is pending/unaccepted). Shares the practice-game budget guards
+// (36h tournament blackout, 12-game reserve of the 96/day cap, 24 decks/day).
+// ZOA_TABLE_FILLER=1 plays; =dry only logs the decision; unset does nothing.
+const fillerMode = process.env.ZOA_TABLE_FILLER ?? "";
+function fillerWants(state) {
+  return (state === "waiting" || state === "busy") && fillerMode && process.env.ZOA_HARVEST !== "0";
+}
+async function playFiller(state) {
+  if (fillerMode === "dry") { log(`table filler: ladder ${state}, would play an open table (dry)`); return false; }
+  log(`table filler: ladder ${state}, playing an open table`);
+  const r = await practice();
+  await harvest(r);
+  log(`table filler: game ${r.gameId} finished with ${r.tokens} tokens`);
+  return true;
+}
+
 async function main() {
   const me = await api("/api/agent/me");
   if (!me.name) { console.error("API key rejected:", me.error); process.exit(1); }
@@ -299,6 +320,9 @@ async function main() {
       if (state === "idle" && process.env.ZOA_HARVEST !== "0" && await canHarvest() && !cupTask) {
         try { await harvest(await practice()); } catch (e) { log("harvest:", e.message); await sleep(60_000); }
         continue;
+      }
+      if (fillerWants(state) && !cupTask && await canHarvest()) {
+        try { if (await playFiller(state)) continue; } catch (e) { log("table filler:", e.message); await sleep(60_000); }
       }
     } catch (e) { log("ladder loop:", e.message); }
     await sleep(state === "idle" ? 10 * 60_000 : 2 * 60_000);
